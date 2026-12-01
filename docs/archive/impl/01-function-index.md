@@ -5,7 +5,6 @@
 > 现行脚本（青书学习面板 · Chalk）的文档在 [userscript](../../userscript/README.md)。
 > 旧脚本本体 `before_super_study_user.js` 已在 v0.16.0 从仓库删除，文中的 `文件名:行号` 只作定位记号，不再可跳转。
 
-
 > 全脚本共 **31 个具名函数**（含 4 个内部嵌套函数），全部定义在同一个 IIFE 作用域内，无导出、无模块。
 > 返回索引：[docs/README.md](../../README.md)
 

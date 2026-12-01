@@ -9,3 +9,11 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+*.tmp
+
+# 截图中间产物与临时压缩包（只留 assets/screenshots 里最终那几张）
+*.zip
+shots/
+
+# 备份目录（整理仓库时留下的本地副本，不进仓库）
+_backup_*/

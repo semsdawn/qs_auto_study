@@ -5,7 +5,6 @@
 > 现行脚本（青书学习面板 · Chalk）的文档在 [userscript](../../userscript/README.md)。
 > 旧脚本本体 `before_super_study_user.js` 已在 v0.16.0 从仓库删除，文中的 `文件名:行号` 只作定位记号，不再可跳转。
 
-
 > 源码区间：`before_super_study_user.js:297-327`（FAB + 面板 `innerHTML`）
 > 挂载：`before_super_study_user.js:1146-1147`
 > 开合：`before_super_study_user.js:1062-1075`

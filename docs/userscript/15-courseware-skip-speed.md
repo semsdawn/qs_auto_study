@@ -186,8 +186,8 @@ Object.defineProperty(HTMLMediaElement.prototype, 'playbackRate', {
 | | ETA 依据 | `按目录时长 · 还要 7 个 · 2 倍速` |
 | | 已看过 4 个时 | `跳过版=38 分钟 / 全量=2 小时 48 分` |
 
-![2 倍速播放中的状态牌](../../assets/screenshots/74-hud-2x.png)
-![复看轮（1 倍速）](../../assets/screenshots/75-hud-replay.png)
+![2 倍速播放中的状态牌](../../assets/screenshots/06-hud-courseware.png)
+![复看轮（1 倍速）](../../assets/screenshots/06-hud-courseware.png)
 
 ### 6.1 端到端：真跑执行器
 
@@ -203,7 +203,7 @@ localStorage 里预置一份 v4 状态，`fetch` 拒绝（这台机器上没有�
 | `nodeId=104` + 播放位置 97%（列表无进度）| 兜底路径命中：`seen['104']=0.97`、`skips=1`，翻页 `nodeId=201` |
 | `nodeId=203` + 全部 99% | 跳过之后没有候选项 → 换轮：`pass=2 / speed=1 / index=0`，HUD `全部 7 个课件都已看过 95% 以上 · 从第 1 节开始 1 倍速复看`，翻页 `nodeId=101` |
 
-![跳过已看的一节](../../assets/screenshots/76-hud-skip.png)
+![跳过已看的一节](../../assets/screenshots/06-hud-courseware.png)
 
 ## 7. 界面上的三处配套
 

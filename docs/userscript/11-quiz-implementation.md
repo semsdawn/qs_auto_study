@@ -397,4 +397,4 @@ D.maybeFinish(st)   // 全满就 finish()，幂等
 | 作业 `full=0`（这门课不计作业分） | `allDone() → true`，不因缺项卡住 |
 | 课件 34/35（差 1 分） | `false` |
 
-收工态截图：[72-hud-all-done.png](../../assets/screenshots/72-hud-all-done.png)（「全部完成」通知 + 三段全部划掉 + 得分 100/100）。
+收工态截图：[10-hud-done.png](../../assets/screenshots/10-hud-done.png)（「全部完成」通知 + 三段全部划掉 + 得分 100/100）。

@@ -1,7 +1,7 @@
 # 运行状态 HUD 与通知（v0.8.0 → v0.9.0）
 
 > 目标：执行器跑起来之后，人不用盯着看，扫一眼就知道**哪一段完了、哪一段在跑、手上这一步到哪了、一共还要多久**。
-> 全部结论来自真实课程页（courseId 3382）上的实测，截图在 `../../assets/screenshots/40-…49-…`。
+> 全部结论来自真实课程页（courseId 3382）上的实测，截图在 `06-hud-courseware.png` 等。
 
 ## 1. 这块牌子回答三个问题
 
@@ -102,7 +102,7 @@ HUD 挂在视口左下角（面板在右下角，互不遮挡），从上到下�
 | 通知跨页 | 在课程页发 2 条 → 跳到播放页，两条按顺序补播，队列清空 |
 | 通知去重 / 过期 | 同键第二次返回 `false` 不播；把时间戳改到 60 秒前，重挂 HUD 后 0 条 |
 | 停止 | 徽标转「已停止」，按钮消失，`已手动停止` 通知出现，用时 < 1 分钟时不显示「用时」 |
-| 假状态渲染（课件 / 资料 / 作业等待 / 全满分 / 折叠） | 见 `../../assets/screenshots/40-45`，六种状态都对 |
+| 假状态渲染（课件 / 资料 / 作业等待 / 全满分 / 折叠） | 见 `06-hud-courseware.png` ~ `12-hud-folded.png`，六种状态都对 |
 
 **踩到的三个坑**（都是自己的 bug，已修）：
 
@@ -149,12 +149,13 @@ QSC.driver.sleep(ms)               // 纯抖动、轮询间隔，不动 HUD
 
 | 文件 | 状态 |
 | --- | --- |
-| [67-hud-wait-warmup.png](../../assets/screenshots/67-hud-wait-warmup.png) | 作业预热 `等待开始作答 · 还需 0:09`，条 30% |
-| [68-hud-wait-answer.png](../../assets/screenshots/68-hud-wait-answer.png) | 逐题 `作答 3/10 · 单选题 A · 本题 12s`，条 30% |
-| [69-hud-wait-submit.png](../../assets/screenshots/69-hud-wait-submit.png) | 等回执 `等待交卷回执… · 还需 0:12`，条 40% |
-| [70-hud-wait-player.png](../../assets/screenshots/70-hud-wait-player.png) | 课件 `等播放器就绪…`，条 33%（≤5 秒不给倒计时） |
-| [71-hud-wait-skip.png](../../assets/screenshots/71-hud-wait-skip.png) | 课件 `本页没有视频 · 跳下一个` |
-| [66-hud-wait-live.png](../../assets/screenshots/66-hud-wait-live.png) | 真跑一次 12 秒等待，第 4 秒截的：`· 还需 0:08` |
+| [06-hud-courseware.png](../../assets/screenshots/06-hud-courseware.png) | 课件：`播放中 11:39 / 23:18 · 2×` + `第 4/56 个 · 第 1 轮` |
+| [07-hud-ebook.png](../../assets/screenshots/07-hud-ebook.png) | 网络资料：本段计时条 |
+| [08-hud-quiz-answer.png](../../assets/screenshots/08-hud-quiz-answer.png) | 作业逐题：`作答 3/10 · 单选题 A`，条按题数走 |
+| [09-hud-quiz-wait.png](../../assets/screenshots/09-hud-quiz-wait.png) | 等回执：`等待交卷回执 · 还需 0:12` |
+| [10-hud-done.png](../../assets/screenshots/10-hud-done.png) | 收工：三段落全部划掉 + 得分 100/100 |
+| [11-hud-toast.png](../../assets/screenshots/11-hud-toast.png) | 跨页通知：两条按顺序补播 |
+| [12-hud-folded.png](../../assets/screenshots/12-hud-folded.png) | 折叠态：只留标题行 + 一行摘要 |
 
 ### 8.5 对外接口增量
 
@@ -215,8 +216,8 @@ QSC.driver.sleep(ms)               // 纯抖动、轮询间隔，不动 HUD
 `跳过 3 · 本轮 … · 打卡 0` 这半句正好被切掉，而它恰恰是「为什么进度不涨」的解释。
 用 `\n` 显式换行而不是让浏览器自动折行，避免分隔符 `·` 被甩到下一行行首。
 
-![2 倍速播放中](../../assets/screenshots/74-hud-2x.png)
-![复看轮（1 倍速）](../../assets/screenshots/75-hud-replay.png)
+![2 倍速播放中](../../assets/screenshots/06-hud-courseware.png)
+![复看轮（1 倍速）](../../assets/screenshots/06-hud-courseware.png)
 
 ## 11. v0.11：把「平台那条学习记录还活着吗」摆出来
 
@@ -231,7 +232,7 @@ QSC.driver.sleep(ms)               // 纯抖动、轮询间隔，不动 HUD
 数据来源是 `QSC.record.status()`（旁听 `/UploadStudyRecord*` 请求得到的时间戳），
 没有记账信息时整段不显示 —— 不在资料页 / 作业页上凭空造一行出来。
 
-![HUD 记账行](../../assets/screenshots/83-hud-record.png)
+![HUD 记账行](../../assets/screenshots/06-hud-courseware.png)
 
 机制与实测见 [16-record-keepalive.md](./16-record-keepalive.md)。
 
@@ -244,7 +245,7 @@ QSC.driver.sleep(ms)               // 纯抖动、轮询间隔，不动 HUD
 | 副行第二行 | `跳过 1 · 本轮 173:20 · 打卡 0 · 记账 0分 · 不睡` | `不睡` = 已持 Web Lock（后台标签页不会被冻）；只有唤醒锁时写 `不睡·半`；都没有就不写 |
 | `本轮 x/y` | 登录分已满时只写 `本轮 x` | `/16:25` 这个阈值只有在"还得打卡"时才有意义，留着会把 `记账 / 不睡` 挤出可视区（实测被切成 `…`） |
 
-![防睡状态](../../assets/screenshots/84-awake.png)
+![防睡状态](../../assets/screenshots/06-hud-courseware.png)
 
 手段与实测见 [17-keep-awake.md](./17-keep-awake.md)。
 

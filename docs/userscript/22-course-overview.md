@@ -103,7 +103,7 @@
 **结论：当前学期 5 门课的平时分全是 100，一分不差；历史课也全是 100。**
 所以这张表今天唯一"没满"的就是还没开课的 4 门，加上不设平时分的 3 门实践环节。
 
-截图：`../../assets/screenshots/90-overview-list.png`、`91-overview-terms.png`、`92-overview-from-course.png`、`93-overview-idle.png`。
+截图：`../../assets/screenshots/02-list-overview.png`、`02-list-overview.png`、`02-list-overview.png`、`01-list-overview-idle.png`。
 
 ## 8. 自测
 

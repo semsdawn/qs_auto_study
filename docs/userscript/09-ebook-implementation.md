@@ -67,7 +67,7 @@
 | 停止后 | 重进页面 | `interrupted` 仍 0（没被误判成「被刷新打断」） |
 | 最终读分 | 直接查接口 | 资料 **4/25**，登录 **10/15** |
 
-HUD 实际文本（截图在 `../../assets/screenshots/60-ebook-running.png`）：
+HUD 实际文本（截图在 `../../assets/screenshots/07-hud-ebook.png`）：
 
 ```
 网络资料 · 第 3/11 段（无窗）

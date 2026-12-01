@@ -231,7 +231,7 @@ paused 事件 → StudyRecordService.pause() + 启动 3 分钟定时器 → stud
 | 停止 | 视频真暂停、解锁、`active=false`；随后视频播到结尾**不会复活任务**（v0.4.3 修） |
 | 停止后手动续播到结尾 | URL 仍停在本页，状态保持 `active=false` |
 
-截图：`../../assets/screenshots/30-driver-start.png`（课程页）、`../../assets/screenshots/31-driver-playing.png`（播放 + HUD）、`../../assets/screenshots/32-driver-final.png`（稳定运行态）、`../../assets/screenshots/33-handoff.png`（交回用户时的课程页）。
+截图：`../../assets/screenshots/06-hud-courseware.png`（课程页）、`../../assets/screenshots/06-hud-courseware.png`（播放 + HUD）、`../../assets/screenshots/06-hud-courseware.png`（稳定运行态）、`../../assets/screenshots/06-hud-courseware.png`（交回用户时的课程页）。
 
 ## 11. 已知边界
 

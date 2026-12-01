@@ -13,7 +13,7 @@
 | 页面 | 只有一个倒计时和「退出登录」；没有课程、没有按钮可点 |
 | 影响 | 执行器、巡检、面板全部拿不到数据（`QSC.course.read()` / `CourseData` 都进不去） |
 
-截图：`../../assets/screenshots/94-frozen-account.png`。
+截图：`../../assets/screenshots/13-notice-frozen.png`。
 
 ## 2. 触发复盘（诚实版：不能百分百指名）
 

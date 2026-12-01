@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Chalk · 面板截图合集</title>
+<style>
+  /* 只给面板当背景：截图只用面板自己的矩形，这里用平台相近的浅灰底 */
+  html, body { margin: 0; padding: 0; background: #f2f4f7; }
+  body { min-height: 100vh; }
+</style>
+</head>
+<body>
+<!-- 截图页：加载真实构建产物，用假数据把面板/HUD 摆成各种状态，供脚本按元素矩形裁图 -->
+<script src="/dist/qingshu-chalk.user.js"></script>
+<script>
+(function () {
+  var QSC = window.QSC;
+  if (!QSC) return;
+
+  // ============ 一、假数据（全部虚构，不含任何真实课程/账号） ============
+  var ITEMS_FULL = [
+    { key: 'login', name: '登录得分', full: 15, score: 15 },
+    { key: 'study', name: '课件学习', full: 35, score: 35 },
+    { key: 'ebook', name: '网络资料学习', full: 25, score: 25 },
+    { key: 'quiz', name: '课程作业', full: 25, score: 25 },
+  ];
+  var ITEMS_PART = [
+    { key: 'login', name: '登录得分', full: 15, score: 15 },
+    { key: 'study', name: '课件学习', full: 35, score: 32.5 },
+    { key: 'ebook', name: '网络资料学习', full: 25, score: 17 },
+    { key: 'quiz', name: '课程作业', full: 25, score: 21 },
+  ];
+
+  function row(name, usual, status, opt) {
+    opt = opt || {};
+    var r = {
+      courseId: opt.cid || '36' + String(Math.floor(Math.random() * 80) + 10),
+      name: name,
+      tpc: opt.tpc || '15513',
+      teachPlanId: opt.tpid || '533',
+      periodId: opt.pid || '27',
+      term: opt.term || 4,
+      termLabel: opt.termLabel || '2025 春夏学期',
+      status: status,
+      isCurrent: status === '在修',
+      noUsual: !!opt.noUsual,
+      credit: opt.credit == null ? 3 : opt.credit,
+      usual: usual,
+      recoverable: opt.recoverable || 0,
+      items: opt.items || null,
+    };
+    return r;
+  }
+
+  var CUR = [
+    row('教育心理学（专升本）', 92.5, '在修', { credit: 3, recoverable: 7.5, items: ITEMS_PART }),
+    row('大学英语（二）', 100, '在修', { credit: 4, items: ITEMS_FULL }),
+    row('马克思主义基本原理', 76, '在修', { credit: 2, recoverable: 24, items: ITEMS_PART }),
+    row('计算机应用基础', 63.5, '在修', { credit: 3, recoverable: 36.5 }),
+  ];
+  var CAND = [
+    row('毕业论文（设计）', null, '未修', { term: 6, termLabel: '2026 春夏学期', credit: 8, noUsual: true }),
+    row('社会实践', null, '未修', { term: 5, termLabel: '2025 秋冬学期', credit: 2, noUsual: true }),
+    row('认识实习', null, '未修', { term: 5, termLabel: '2025 秋冬学期', credit: 1, noUsual: true }),
+    row('线性代数', 88, '未修', { term: 5, termLabel: '2025 秋冬学期', credit: 3, recoverable: 12 }),
+  ];
+  var GROUPS = [
+    { term: 4, label: '2025 春夏学期', current: true, count: 4, avg: 83, studying: 4, courses: CUR },
+    { term: 3, label: '2024 秋冬学期', current: false, count: 6, avg: 96, studying: 0, courses: [] },
+    { term: 2, label: '2024 春夏学期', current: false, count: 8, avg: 100, studying: 0, courses: [] },
+    { term: 1, label: '2023 秋冬学期', current: false, count: 5, avg: 98, studying: 0, courses: [] },
+  ];
+  var OVERVIEW = {
+    ok: true,
+    rows: CUR.concat(CAND),
+    groups: GROUPS,
+    current: { term: 4, label: '2025 春夏学期', count: 4, studying: 4, courses: CUR },
+    currentTerm: 4,
+    candidates: CAND,
+    summary: { total: 23, usualFull: 18, underfull: 3, pending: 4, noUsual: 2, credit: 68, avg: 95 },
+  };
+
+  var COURSE = {
+    ok: true,
+    school: 'demo',
+    ids: { courseId: '3627', teachplanCourseId: '15513', teachPlanId: '533', periodId: '27' },
+    idList: [
+      { label: '课程 ID', value: '3627' },
+      { label: '教学计划课程', value: '15513' },
+      { label: '教学计划', value: '533' },
+      { label: '学期', value: '27' },
+      { label: '学习期', value: '4' },
+    ],
+    info: { name: '教育心理学（专升本）', status: '在修', category: '专业课', duration: '32 学时', credit: '3.0 学分' },
+  };
+  var SCORE = { ok: true, total: 87.4, usual: 92.5, final: null, items: ITEMS_PART, groups: [] };
+
+  var NODES = Array.apply(null, { length: 56 }).map(function (_, i) {
+    return { id: String(100 + i), name: '第 ' + (i + 1) + ' 节', type: 'video', duration: 1398, progress: i < 3 ? 1 : 0 };
+  });
+
+  function state(extra) {
+    var st = {
+      v: 4, active: true, phase: 'study', index: 3, round: 1, pass: 1, speed: 2, skips: 3,
+      nodes: NODES,
+      studyScore: 32.5, studyFull: 35, watchMs: 780000, thresholdMs: 900000,
+      punches: 1, loginGap: 0, loginScore: 15, loginFull: 15,
+      videoSecSum: 1398 * 3, videoCount: 3, startedAt: Date.now() - 46 * 60000,
+      ids: { courseId: '3627' },
+      ebookScore: 17, ebookFull: 25,
+      quiz: { score: 21, full: 25, gap: 4, total: 10, done: 6 },
+      seen: { 100: 1, 101: 1, 102: 1 },
+    };
+    Object.keys(extra || {}).forEach(function (k) { st[k] = extra[k]; });
+    return st;
+  }
+
+  // ============ 二、状态清理 ============
+  function reset() {
+    ['csc-chalk-panel', 'csc-chalk-hud', 'csc-chalk-frozen'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.remove();
+    });
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* 忽略 */ }
+    if (QSC.panel) { QSC.panel.refs = {}; QSC.panel.state = 'expanded'; QSC.panel.view = 'course'; QSC.panel.ov = { data: null, busy: false, open: {}, curCollapsed: false }; }
+    if (QSC.hud) { QSC.hud.refs = {}; QSC.hud.shown = {}; QSC.hud.collapsed = false; QSC.hud.d = { idx: 0, st: null, msg: '', err: false, done: null, segElapsed: 0, segTarget: 0, segMode: '', vPct: null }; }
+  }
+
+  function q(host, sel) {
+    var el = document.getElementById(host);
+    return el && el.shadowRoot ? el.shadowRoot.querySelector(sel) : null;
+  }
+
+  // ============ 三、场景 ============
+  var SCENES = {
+    // 列表页：还没读成绩
+    'overview-idle': function () {
+      QSC.panel.mount();
+      QSC.panel.renderOverviewIdle();
+      return ['csc-chalk-panel', '.board'];
+    },
+    // 列表页：总览（当前学期展开）
+    overview: function () {
+      QSC.panel.mount();
+      QSC.panel.ov.data = OVERVIEW;
+      QSC.panel.ov.curCollapsed = false;
+      QSC.panel.renderOverview();
+      return ['csc-chalk-panel', '.board'];
+    },
+    // 列表页：当前学期收起（顺位 3 → 6）
+    'overview-collapsed': function () {
+      QSC.panel.mount();
+      QSC.panel.ov.data = OVERVIEW;
+      QSC.panel.ov.curCollapsed = true;
+      QSC.panel.renderOverview();
+      return ['csc-chalk-panel', '.board'];
+    },
+    // 课程页：展开态（课程信息 + ID + 成绩构成 + 执行计划）
+    course: function () {
+      QSC.panel.mount();
+      QSC.panel.render(COURSE, SCORE, QSC.planner.build(COURSE, SCORE));
+      return ['csc-chalk-panel', '.board'];
+    },
+    // 课程页：收起态（只剩一个小球）
+    'course-collapsed': function () {
+      QSC.panel.mount();
+      QSC.panel.render(COURSE, SCORE, QSC.planner.build(COURSE, SCORE));
+      var btn = q('csc-chalk-panel', '[data-act="collapse"]');
+      if (btn) btn.click();
+      return ['csc-chalk-panel', '.ball'];
+    },
+    // 播放页：课件学习中（2 倍速）
+    'hud-study': function () {
+      QSC.hud.mount();
+      var st = state();
+      QSC.hud.sync(st, SCORE);
+      QSC.driver.progRate = 2;
+      QSC.hud.tick(st, 780000, { duration: 1398, currentTime: 699, ended: false, paused: false });
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 播放页：网络资料阶段
+    'hud-ebook': function () {
+      QSC.hud.mount();
+      var st = state({ phase: 'ebook' });
+      QSC.hud.segment(st, 312000, 600000, '网络资料学习 5:12 / 10:00');
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 播放页：作业逐题作答
+    'hud-quiz': function () {
+      QSC.hud.mount();
+      var st = state({ phase: 'quiz' });
+      QSC.hud.quizAnswer(st, 3, 10, '作答 3/10 · 单选题 A');
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 播放页：等交卷回执
+    'hud-quiz-wait': function () {
+      QSC.hud.mount();
+      var st = state({ phase: 'quiz' });
+      QSC.hud.quizWait(st, 9000, 21000, '等待交卷回执');
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 播放页：全部完成
+    'hud-done': function () {
+      QSC.hud.mount();
+      var st = state({ active: false, phase: 'quiz', studyScore: 35, ebookScore: 25, quiz: { score: 25, full: 25, gap: 0, total: 10, done: 10 } });
+      QSC.hud.sync(st, SCORE);
+      QSC.hud.done('全部完成');
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 播放页：跨页通知
+    'hud-toast': function () {
+      QSC.hud.mount();
+      var st = state();
+      QSC.hud.sync(st, SCORE);
+      QSC.hud.tick(st, 780000, { duration: 1398, currentTime: 699, ended: false, paused: false });
+      QSC.hud.notice('gain', '作业已交卷', '第 3 章作业 · 10/10 题作答完成', { key: 'shot-1' });
+      QSC.hud.notice('done', '课件学习已满分', '35/35 · 切换到网络资料', { key: 'shot-2' });
+      return ['csc-chalk-hud', '.wrap'];
+    },
+    // 播放页：牌子折叠
+    'hud-folded': function () {
+      QSC.hud.mount();
+      var st = state();
+      QSC.hud.sync(st, SCORE);
+      QSC.hud.tick(st, 780000, { duration: 1398, currentTime: 699, ended: false, paused: false });
+      QSC.hud.collapsed = true;
+      QSC.hud.paint();
+      return ['csc-chalk-hud', '.hud'];
+    },
+    // 账号被平台静默：提示卡
+    'notice-frozen': function () {
+      QSC.panel.mountNotice('账号被平台静默中', ['还需 59 分钟才能进入学习界面', '静默期间记不上学习时长，脚本不会发任何请求']);
+      return ['csc-chalk-frozen', '.notice'];
+    },
+  };
+
+  window.__names = Object.keys(SCENES);
+
+  // 切到某个场景，返回要截图的元素矩形（page 坐标）
+  window.__scene = function (name) {
+    reset();
+    var fn = SCENES[name];
+    if (!fn) return { error: 'unknown scene: ' + name };
+    var target = fn();
+    var el = q(target[0], target[1]);
+    if (!el) return { error: 'element not found: ' + target[0] + ' ' + target[1] };
+    var r = el.getBoundingClientRect();
+    return {
+      name: name,
+      rect: { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) },
+    };
+  };
+})();
+</script>
+</body>
+</html>

@@ -5,7 +5,6 @@
 > 现行脚本（青书学习面板 · Chalk）的文档在 [userscript](../userscript/README.md)。
 > 旧脚本本体 `before_super_study_user.js` 已在 v0.16.0 从仓库删除，文中的 `文件名:行号` 只作定位记号，不再可跳转。
 
-
 - 日期：2026-11-24
 - 交付物：`panel-ui.user.js`（用户脚本，v0.1.2）
 - 加载方式：脚本猫（ScriptCat）`ndcooeababalnlpkfedmmbbbgkljhpjf`
@@ -223,11 +222,6 @@ if (event.target.closest('[data-act]')) return;
 
 | 状态 | 文件 |
 | --- | --- |
-| 展开（最终版） | `../../assets/screenshots/08-final-expanded.png` |
-| 最小化（最终版） | `../../assets/screenshots/09-final-collapsed.png` |
-| 关闭态 | `../../assets/screenshots/07-closed-v3.png` |
-| 笔记本视口 | `../../assets/screenshots/06-laptop-1440x900.png` |
-| 修复前（被遮挡） | `../../assets/screenshots/01-expanded.png`、`../../assets/screenshots/02-collapsed.png` |
 
 ---
 
@@ -260,4 +254,3 @@ if (event.target.closest('[data-act]')) return;
 | --- | --- |
 | `panel-ui.user.js` | 用户脚本本体（v0.1.2，471 行） |
 | `serve-panel.mjs` | 本地静态服务，用于给脚本猫提供安装来源（`127.0.0.1:8765`） |
-| `../../assets/screenshots/*.png` | 检测过程截图 |

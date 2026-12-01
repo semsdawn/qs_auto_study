@@ -175,13 +175,11 @@ v0.16 之前面板留过一个 `QSC.panel.startStudy()` 包着它（还能退回
 
 | 文件 | 内容 |
 | --- | --- |
-| [22-plan.png](../../assets/screenshots/22-plan.png) | 最新：5 项成绩 + 展开后的执行计划 |
-| [21-cta.png](../../assets/screenshots/21-cta.png) | 5 项成绩 + 开始学习按钮 |
-| [16-live-expanded.png](../../assets/screenshots/16-live-expanded.png) | 真实安装后的展开态（整屏） |
-| [19-final-expanded.png](../../assets/screenshots/19-final-expanded.png) | 9 项时期的展开态 |
-| [20-final-collapsed.png](../../assets/screenshots/20-final-collapsed.png) | 折叠态 |
-| [17-live-collapsed.png](../../assets/screenshots/17-live-collapsed.png) | 折叠态裁剪 |
-| [11-panel-crop.png](../../assets/screenshots/11-panel-crop.png) | 面板细节裁剪 |
+| [01-list-overview-idle.png](../../assets/screenshots/01-list-overview-idle.png) | 列表页：还没读成绩，只有一个按钮 |
+| [02-list-overview.png](../../assets/screenshots/02-list-overview.png) | 列表页：成绩总览（当前学期展开 + 顺位 3 门） |
+| [03-list-overview-collapsed.png](../../assets/screenshots/03-list-overview-collapsed.png) | 列表页：当前学期收起，顺位 3 → 6 |
+| [04-course-panel.png](../../assets/screenshots/04-course-panel.png) | 课程页：展开态（总分/平时/期末 + IDs + 成绩构成 + 执行计划 + 开始学习） |
+| [05-course-panel-collapsed.png](../../assets/screenshots/05-course-panel-collapsed.png) | 课程页：收起态（只剩右下角一颗球） |
 
 ## 10. 已知限制
 

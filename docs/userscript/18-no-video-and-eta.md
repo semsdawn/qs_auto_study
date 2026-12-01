@@ -97,7 +97,7 @@ basis.study = 还差 10.7 分 ≈ 107 分钟学习时长 · 内容不够要复�
 | 右上角 | `还剩 2 小时 59 分钟`（面板摘要：`本课程学习结束还剩 2 小时 59 分钟`） |
 | 播放 / 记账 / 防睡 | `vjs_video_3_html5_api` 在播、`record.begin=1`、`awake { locked: true, wake: true }` |
 
-![无视频标记与新的时间写法](../../assets/screenshots/85-novid-eta.png)
+![无视频标记与新的时间写法](../../assets/screenshots/06-hud-courseware.png)
 
 ## 六、不确定的地方（说清楚）
 

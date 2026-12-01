@@ -74,7 +74,7 @@ phase = done · active = false · note = 全部满分（课件 35/35 · 资料 2
 面板  = 总分 40 · 平时 100 · 登录 15/15 · 课件 35/35 · 网络资料 25/25 · 课程作业 25/25
 ```
 
-![收工后的面板](../../assets/screenshots/88-course-3338-done.png)
+![收工后的面板](../../assets/screenshots/04-course-panel.png)
 
 单测 **116/116**（新增 3 条：收工后会再读一次分、`driver.score` 换成真实成绩、刷新后状态仍是 done）。
 
