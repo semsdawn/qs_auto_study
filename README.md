@@ -3,6 +3,30 @@
 一个跑在浏览器里的用户脚本（userscript），给青书学堂（`*.qingshuxuetang.com`）学历平台加一层看得见的面板：
 课程成绩一屏读完、学习进度有状态牌和倒计时、课件 / 资料 / 作业三段可以自动往前推。
 
+## 快速使用
+
+四步跑起来（详细教程见 [第 5 节](#5-使用教程)）：
+
+1. **装脚本管理器**：浏览器里装 [脚本猫（ScriptCat）](https://scriptcat.org/)。
+   Chrome 应用商店 / Edge 加载项 / Firefox 加载项三个链接都在 [第 3 节](#3-依赖插件脚本猫用户脚本管理器)；
+   ego lite 是 Chromium 内核，用 Chrome 那条。
+2. **一键装本脚本（国内直连）**：在浏览器打开下面这个地址，脚本猫会自动弹出安装页，点「安装」即可：
+
+   ```
+   https://cdn.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js
+   ```
+
+   打不开就换镜像（内容完全相同）：
+   `https://fastly.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js` ·
+   `https://gcore.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js` ·
+   `https://gh-proxy.com/https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk.user.js`
+
+   > 这几个都是本仓库 `dist/qingshu-chalk.user.js` 的镜像，脚本猫接住 `.user.js` 地址就会问「是否安装」。
+   > 镜像有缓存（jsDelivr 约 12 小时），刚发的新版本可能要等一会儿才同步。
+3. **读成绩**：登录青书学堂 → 打开**课程列表页** → 右下角面板点「抓取全部课程成绩」。
+4. **开始学习**：总览里点某门课的「开始学习」→ 课程页面板再点「开始学习」；
+   执行器开始跑，播放页左下角那块就是状态牌。
+
 > **⚠️ 请先读这三句**
 >
 > 1. 本项目是**作者业余时间为了练习 vibecoding（用 AI 辅助写代码）而开发的学习产物**，不是正式产品，功能随时会改、也可能有 bug。
@@ -15,6 +39,7 @@
 
 ## 目录
 
+- [快速使用](#快速使用)
 - [1. 项目说明](#1-项目说明)
 - [2. 推荐浏览器：ego lite](#2-推荐浏览器ego-lite)
 - [3. 依赖插件：脚本猫（用户脚本管理器）](#3-依赖插件脚本猫用户脚本管理器)
@@ -170,13 +195,20 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 
 两种方式，选一种：
 
-**方式 A：从仓库链接直接装**
+**方式 A：从链接直接装（推荐）**
 
-在浏览器打开这个地址，脚本管理器会自动弹出安装页：
+在浏览器打开下面任一地址，脚本猫会自动接住 `.user.js` 并弹出安装页：
 
-```
-https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk.user.js
-```
+| 线路 | 地址 |
+| --- | --- |
+| **国内直连（jsDelivr）** | `https://cdn.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js` |
+| 备用镜像 · Fastly | `https://fastly.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js` |
+| 备用镜像 · Gcore | `https://gcore.jsdelivr.net/gh/semsdawn/qs_auto_study@main/dist/qingshu-chalk.user.js` |
+| 备用镜像 · gh-proxy | `https://gh-proxy.com/https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk.user.js` |
+| GitHub 原始地址 | `https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk.user.js` |
+
+> 五个地址指向的是同一个文件（`dist/qingshu-chalk.user.js`），任选能打开的那条。
+> 镜像有缓存（jsDelivr 约 12 小时），刚推送的新版本可能需要等一会儿。
 
 **方式 B：手动导入文件**
 
