@@ -1,0 +1,11 @@
+# 本地开发产物：ego 浏览器的探针脚本、抓下来的页面、日志、迭代截图
+.ego/
+.dsh/
+
+# 依赖与编辑器
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

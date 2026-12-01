@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>冻结实验</title>
+<style>body{margin:0;padding:18px;background:#111;color:#e9ede4;font:13px/1.6 ui-monospace,Consolas,monospace}#out{white-space:pre-wrap}</style>
+</head>
+<body>
+<pre id="out">starting…</pre>
+<script>
+  // 目的：验证「持有 Web Lock 的后台标签页会不会被冻」
+  // 判据：Worker 里的 setInterval 不受主线程节流影响，冻结时整页（含 worker）一起停 → 出现大间隔
+  const R = (window.__R = { t0: Date.now(), beats: 0, maxGap: 0, bigGaps: [], vis: [] });
+  const rel = () => Math.round((Date.now() - R.t0) / 1000);
+  const paint = () => {
+    document.getElementById('out').textContent =
+      'lock=' + (window.__lock ? '1' : '0') +
+      ' rel=' + rel() + 's beats=' + R.beats +
+      ' maxGap=' + R.maxGap + 'ms big=' + R.bigGaps.length +
+      (R.bigGaps.length ? ' at=' + R.bigGaps.map((g) => g.at + 's/' + g.ms + 'ms').join(',') : '');
+  };
+  document.addEventListener('visibilitychange', () => {
+    R.vis.push({ t: rel(), state: document.visibilityState });
+    paint();
+  });
+
+  const src = 'setInterval(function(){postMessage(1)},500)';
+  const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  let last = Date.now();
+  w.onmessage = function () {
+    const now = Date.now();
+    const gap = now - last;
+    last = now;
+    R.beats += 1;
+    if (gap > R.maxGap) R.maxGap = gap;
+    if (gap > 5000) R.bigGaps.push({ at: rel(), ms: gap });
+    if (R.beats % 4 === 0) paint();
+  };
+  paint();
+
+  if (/lock=1/.test(location.search)) {
+    // 传说中的「持锁不被冻」：锁永远不释放（promise 不 resolve）
+    if (navigator.locks) {
+      navigator.locks.request('qsc-awake', { mode: 'exclusive' }, function () {
+        return new Promise(function () {});
+      });
+      window.__lock = true;
+    }
+    paint();
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>模拟答题页 · chalk 0.9 验证</title>
+<style>
+  body { margin: 0; padding: 24px 28px; background: #12100e; color: #e9ede4;
+         font-family: "Segoe UI", system-ui, sans-serif; }
+  h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .hint { color: #9aa39b; font-size: 13px; margin-bottom: 18px; }
+  .q { border: 1px solid #2c3a34; border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .q b { font-weight: 600; }
+  label { display: block; padding: 3px 0; color: #cdd4cc; font-size: 14px; }
+  #submit { margin-top: 14px; padding: 8px 20px; border-radius: 6px; border: 1px solid #6b7f74;
+            background: #1d2a25; color: #e9ede4; font-size: 14px; }
+  #mask { display: none; position: fixed; inset: 0; background: rgba(120, 20, 20, .82);
+          color: #fff; font-size: 26px; display: none; align-items: center; justify-content: center; }
+  #log { margin-top: 18px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #9dc4e4; }
+</style>
+</head>
+<body>
+  <h2>第 1 章 单元测试（模拟页）</h2>
+  <div class="hint">复刻答题页里最关键的两种东西：可分页的试卷 DOM，以及「切屏 / 失焦就判离开考试」的监听器。</div>
+
+  <div class="q"><b>1. 中国共产党成立于哪一年？</b>
+    <label><input type="radio" name="q1" id="q1_A" /> A. 1919</label>
+    <label><input type="radio" name="q1" id="q1_B" /> B. 1921</label>
+  </div>
+  <div class="q"><b>2. 我国现行宪法颁布于？</b>
+    <label><input type="radio" name="q2" id="q2_A" /> A. 1954</label>
+    <label><input type="radio" name="q2" id="q2_B" /> B. 1982</label>
+  </div>
+  <div class="q"><b>3. 判断：改革开放始于 1978 年。</b>
+    <label><input type="radio" name="q3" id="q3_A" /> A. 正确</label>
+    <label><input type="radio" name="q3" id="q3_B" /> B. 错误</label>
+  </div>
+  <button id="submit">交卷</button>
+  <div id="mask">检测到离开考试页面</div>
+  <div id="log">fx: 初始化…</div>
+
+<script>
+// —— 平台那侧的「反切屏」逻辑（照 12 号文档记录的真实写法复刻）——
+window.__fx = { vis: 0, blur: 0, mask: 0, last: '' };
+function fxMask(why) {
+  window.__fx.mask += 1;
+  window.__fx.last = why;
+  var m = document.getElementById('mask');
+  m.style.display = 'flex';
+  document.getElementById('log').textContent =
+    'fx: vis=' + window.__fx.vis + ' blur=' + window.__fx.blur + ' mask=' + window.__fx.mask + ' (' + why + ')';
+}
+document.addEventListener('visibilitychange', function () {
+  window.__fx.vis += 1;
+  fxMask('visibilitychange');
+});
+window.addEventListener('blur', function () {
+  window.__fx.blur += 1;
+  fxMask('blur');
+});
+document.getElementById('log').textContent = 'fx: vis=0 blur=0 mask=0';
+window.__fxReset = function () {
+  window.__fx.vis = 0; window.__fx.blur = 0; window.__fx.mask = 0; window.__fx.last = '';
+  document.getElementById('mask').style.display = 'none';
+  document.getElementById('log').textContent = 'fx: reset';
+};
+</script>
+<script src="/dist/qingshu-chalk.user.js"></script>
+</body>
+</html>

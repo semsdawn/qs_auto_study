@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>课件快进 / 倍速 · v0.10 验证</title>
+<style>
+  body { margin: 0; padding: 22px 26px; background: #12100e; color: #e9ede4;
+         font-family: "Segoe UI", system-ui, sans-serif; }
+  h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; }
+  .hint { color: #9aa39b; font-size: 13px; margin-bottom: 14px; }
+  #playerContainer { display: none; }
+  pre { font: 12px/1.55 ui-monospace, Consolas, monospace; color: #9dc4e4; white-space: pre-wrap; }
+  .ok { color: #8fd3a8; }
+  .bad { color: #eba294; }
+</style>
+</head>
+<body>
+  <h2>课件快进与倍速 · 验证页</h2>
+  <div class="hint">复刻目录树（coursewareMedias，字段名混着平台可能的各种写法）+ 一个真播放的 video，用来验「跳过 / 排序 / 换轮 / 2 倍速且对外报 1」。</div>
+  <div id="playerContainer"><video id="v" playsinline muted></video></div>
+  <pre id="out">running…</pre>
+
+<script>
+// —— 平台侧的目录树：七个节点，进度字段故意用不同名字 ——
+window.coursewareMedias = [
+  { type: 'chapter', name: '专题一', nodes: [
+    { id: '101', name: '1.1 导言', type: 'video', duration: 1200, progress: 1.0 },     // 看完
+    { id: '102', name: '1.2 概述', type: 'video', duration: 1398, progress: 0.97 },    // ≥95%
+    { id: '103', name: '1.3 专题', type: 'video', duration: 1398, studyTime: 1398 },   // 秒数 = 总长
+    { id: '104', name: '1.4 实践', type: 'video', duration: 600 },                     // 完全未知
+  ]},
+  { type: 'chapter', name: '专题二', nodes: [
+    { id: '201', name: '2.1 起步', type: 'video', duration: 1398, percent: '52%' },    // 半截
+    { id: '202', name: '2.2 收尾', type: 'video', duration: 1398, finished: true },    // 完成标记
+    { id: '203', name: '2.3 补充', type: 'video', duration: 1398, studyTime: 699 },    // 半截
+  ]},
+];
+</script>
+<script src="/dist/qingshu-chalk.user.js"></script>
+<script>
+(function () {
+  const R = [];
+  const rec = (name, pass, detail) => R.push({ name, pass: !!pass, detail: detail == null ? '' : String(detail) });
+  const near = (a, b, eps) => Math.abs(a - b) < (eps || 0.001);
+
+  /** 录一小段视频当素材：canvas 抓流 → MediaRecorder → blob url */
+  async function makeClip(ms) {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 90;
+    const ctx = c.getContext('2d');
+    let t = 0;
+    const draw = setInterval(() => {
+      t += 1;
+      ctx.fillStyle = 'hsl(' + (t * 6 % 360) + ',60%,40%)';
+      ctx.fillRect(0, 0, 160, 90);
+    }, 33);
+    const stream = c.captureStream(30);
+    const mr = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    mr.ondataavailable = (e) => chunks.push(e.data);
+    const done = new Promise((r) => (mr.onstop = r));
+    mr.start();
+    await new Promise((r) => setTimeout(r, ms || 2600));
+    mr.stop();
+    clearInterval(draw);
+    await done;
+    return URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
+  }
+
+  /** 把 HUD 摆成「正在 2 倍速播 / 正在复看」两种姿态，供截图 */
+  window.__demo = function (pass) {
+    const QSC = window.QSC;
+    const nodes = QSC.courseware.load().nodes;
+    const st = {
+      v: 4, active: true, phase: 'study', index: 3, round: pass === 2 ? 2 : 1,
+      pass: pass === 2 ? 2 : 1, speed: pass === 2 ? 1 : 2, skips: pass === 2 ? 0 : 3,
+      nodes,
+      studyScore: 3.6, studyFull: 35, watchMs: 470000, thresholdMs: 900000,
+      punches: 0, loginGap: 0, loginScore: 15, loginFull: 15,
+      videoSecSum: 1398 * 4, videoCount: 4, startedAt: Date.now() - 26 * 60000,
+      ids: { courseId: '3382' },
+      ebookScore: 25, ebookFull: 25,
+      quiz: { score: 25, full: 25, gap: 0, total: 1, done: 1 },
+      seen: { 101: 1, 102: 0.97, 103: 1, 202: 1 },
+    };
+    QSC.hud.mount();
+    QSC.hud.d.done = null;
+    QSC.hud.sync(st, null);
+    QSC.driver.progRate = pass === 2 ? 1 : 2;
+    QSC.hud.tick(st, 470000, { duration: 1398, currentTime: 699, ended: false, paused: false });
+    return true;
+  };
+
+  window.__run = async function () {
+    const QSC = window.QSC;
+    const D = QSC.driver;
+    QSC.hud.mount();
+
+    // ---------- 1. 目录进度读取 ----------
+    const cw = QSC.courseware.load();
+    rec('读目录树', cw.ok && cw.nodes.length === 7, cw.source + ' · ' + cw.nodes.length + ' 个');
+    const byId = {};
+    cw.nodes.forEach((n) => (byId[n.id] = n));
+    const exp = { 101: 1, 102: 0.97, 103: 1, 104: -1, 201: 0.52, 202: 1, 203: 0.5 };
+    Object.keys(exp).forEach((id) => {
+      const got = byId[id] ? byId[id].prog : NaN;
+      rec('进度 ' + id, near(got, exp[id]), '拿到 ' + got + ' / 期望 ' + exp[id]);
+    });
+    rec('pctVal(98)=0.98', near(QSC.courseware.pctVal(98), 0.98), QSC.courseware.pctVal(98));
+    rec("pctVal('52%')=0.52", near(QSC.courseware.pctVal('52%'), 0.52));
+    rec('pctVal(0.5)=0.5', near(QSC.courseware.pctVal(0.5), 0.5));
+    rec('子对象 studyRecord.progress 也认', near(QSC.courseware.progOf({ duration: 100, studyRecord: { progress: 0.9 } }), 0.9),
+        QSC.courseware.progOf({ duration: 100, studyRecord: { progress: 0.9 } }));
+    rec('子对象 studyRecord.studyTime 也认', near(QSC.courseware.progOf({ duration: 100, studyRecord: { studyTime: 80 } }), 0.8),
+        QSC.courseware.progOf({ duration: 100, studyRecord: { studyTime: 80 } }));
+
+    // ---------- 2. 排序：未看优先 / 半截次之 / 跳过 ≥95% ----------
+    const stA = { nodes: cw.nodes.map((n) => ({ id: n.id, prog: n.prog })), index: 0, pass: 1, seen: {} };
+    const n = stA.nodes.length;
+    const first = D.nextIndex(stA, n - 1);
+    rec('开局：未知的 104 排第一档 → 下标 3', first === 3, 'idx=' + first);
+    stA.index = 3;
+    rec('3 之后跳过 101/102/103/202 → 201', D.nextIndex(stA) === 4, 'idx=' + D.nextIndex(stA));
+    stA.index = 4;
+    rec('4 之后（104 还没看）→ 回头补 104', D.nextIndex(stA) === 3, 'idx=' + D.nextIndex(stA));
+    stA.index = 6;
+    rec('6 之后绕回未看档 104', D.nextIndex(stA) === 3, 'idx=' + D.nextIndex(stA));
+    const stAll = { nodes: cw.nodes.map((x) => ({ id: x.id, prog: 0.99 })), index: 0, pass: 1, seen: {} };
+    rec('全部 ≥95% → -1（该换轮）', D.nextIndex(stAll) === -1, D.nextIndex(stAll));
+    // 只剩自己没看：不能把「下一个」判成自己，否则会原地打转
+    const stSelf = { nodes: [{ id: 'a', prog: -1 }, { id: 'b', prog: 1 }, { id: 'c', prog: 1 }], index: 0, pass: 1, seen: {} };
+    rec('只剩自己没看 → 不返回自己', D.nextIndex(stSelf) === -1, D.nextIndex(stSelf));
+
+    // ---------- 3. 复看轮 ----------
+    const stB = { nodes: cw.nodes, index: 3, pass: 1, seen: {} };
+    D.startPass2(stB);
+    rec('复看轮：pass=2 / speed=1 / 从 0 开始', stB.pass === 2 && stB.speed === 1 && stB.index === 0,
+        'pass=' + stB.pass + ' speed=' + stB.speed + ' index=' + stB.index);
+    stB.index = 2;
+    rec('复看轮按顺序：2 → 3（不再跳）', D.nextIndex(stB) === 3, D.nextIndex(stB));
+    const stB2 = { nodes: cw.nodes.map((x) => ({ id: x.id, prog: 1 })), index: 6, pass: 2, seen: {} };
+    rec('复看轮末尾回第 1 节', D.nextIndex(stB2) === 0, D.nextIndex(stB2));
+
+    // ---------- 4. 翻页：全看过 → 自动开复看轮并跳第 1 节 ----------
+    let left = null;
+    const realLeave = D.leave;
+    D.leave = (url, note) => { left = { url, note }; };
+    const stC = {
+      nodes: cw.nodes.map((x) => ({ id: x.id, prog: 1 })), index: 5, pass: 1, round: 1,
+      seen: {}, ids: { courseId: '3382', teachPlanId: '533', periodId: '26' },
+      thresholdMs: 900000, watchMs: 0, loginGap: 0,
+    };
+    D.advance(stC);
+    rec('满 95% 时 advance 自动换轮', stC.pass === 2 && stC.speed === 1 && stC.index === 0,
+        'pass=' + stC.pass + ' index=' + stC.index);
+    rec('换轮后跳的就是第 1 节', !!left && /nodeId=101/.test(left.url), left && left.url.split('?')[1]);
+    rec('换轮提示写到 HUD', /1 倍速复看/.test(QSC.hud.d.msg || ''), QSC.hud.d.msg);
+
+    // ---------- 5. 跳过一节的完整流程（含等待与计数） ----------
+    const stD = {
+      nodes: cw.nodes, index: 1, pass: 1, round: 1, seen: { 102: 0.97 }, skips: 0,
+      ids: { courseId: '3382', teachPlanId: '533', periodId: '26' },
+      thresholdMs: 900000, watchMs: 0, loginGap: 0,
+    };
+    left = null;
+    const t0 = Date.now();
+    await D.skipNode(stD, 1, 0.97);
+    const skMs = Date.now() - t0;
+    rec('跳过计数 +1', stD.skips === 1, 'skips=' + stD.skips);
+    rec('跳过时记下进度', near(stD.seen['102'], 0.97), stD.seen['102']);
+    rec('跳过只花了不到 2 秒', skMs < 2000, skMs + ' ms');
+    rec('跳过后跳去还没看过的 104', !!left && /nodeId=104/.test(left.url), left && left.url.split('?')[1]);
+
+    // ---------- 6. 实测进度（进页面看续播位置） ----------
+    rec('probeRatio 96/100=0.96', near(D.probeRatio({ duration: 100, currentTime: 96, ended: false }), 0.96),
+        D.probeRatio({ duration: 100, currentTime: 96, ended: false }));
+    rec('ended 直接算 1', D.probeRatio({ duration: 100, currentTime: 99, ended: true }) === 1);
+    rec('duration=0 → -1', D.probeRatio({ duration: 0, currentTime: 0, ended: false }) === -1);
+    window.getLastPlayerTime = () => 60;
+    rec('续播位置 60/100=0.6', near(D.probeRatio({ duration: 100, currentTime: 0, ended: false }), 0.6),
+        D.probeRatio({ duration: 100, currentTime: 0, ended: false }));
+    window.getLastPlayerTime = () => 100000; // 毫秒写法：100000ms = 100s
+    rec('续播位置按毫秒：100000ms=100s → 1', near(D.probeRatio({ duration: 100, currentTime: 0, ended: false }), 1),
+        D.probeRatio({ duration: 100, currentTime: 0, ended: false }));
+    window.getLastPlayerTime = () => 5000; // 整门课累计量级，不能当判据
+    rec('量级不对的续播值被丢掉', D.probeRatio({ duration: 100, currentTime: 10, ended: false }) === 0.1,
+        D.probeRatio({ duration: 100, currentTime: 10, ended: false }));
+    delete window.getLastPlayerTime;
+
+    // ---------- 7. 2 倍速：真的跑 2 倍，对外仍报 1 ----------
+    const v = document.getElementById('v');
+    v.src = await makeClip(6000);
+    await new Promise((r) => {
+      if (v.readyState >= 1) return r();
+      v.addEventListener('loadedmetadata', r, { once: true });
+      setTimeout(r, 3000);
+    });
+    QSC.player.lock(v);
+    QSC.player.setRate(v, 2);
+    rec('对外读到的仍是 1', v.playbackRate === 1, 'visible=' + v.playbackRate);
+    rec('真实速度已被压到 2', QSC.player._rateDesc && QSC.player._rateDesc.get.call(v) === 2,
+        'native=' + (QSC.player._rateDesc ? QSC.player._rateDesc.get.call(v) : 'n/a'));
+    v.playbackRate = 1; // 平台/播放器想把速度按回去
+    rec('平台改回 1 无效，仍是 2', QSC.player._rateDesc.get.call(v) === 2,
+        'native=' + QSC.player._rateDesc.get.call(v));
+    rec('对外仍报 1（改过之后）', v.playbackRate === 1, 'visible=' + v.playbackRate);
+
+    QSC.player.play(v);
+    await new Promise((r) => setTimeout(r, 300));
+    const c0 = v.currentTime, w0 = performance.now();
+    await new Promise((r) => setTimeout(r, 1000));
+    const x = (v.currentTime - c0) / ((performance.now() - w0) / 1000);
+    rec('实测播放速度 ≈ 2×', x > 1.7 && x < 2.35, 'x=' + x.toFixed(2));
+
+    // 1 倍速（复看轮）
+    QSC.player.setRate(v, 1);
+    rec('切回 1 倍速：对外 1、真实 1', v.playbackRate === 1 && QSC.player._rateDesc.get.call(v) === 1,
+        'visible=' + v.playbackRate + ' native=' + QSC.player._rateDesc.get.call(v));
+    const c1 = v.currentTime, w1 = performance.now();
+    await new Promise((r) => setTimeout(r, 900));
+    const x1 = (v.currentTime - c1) / ((performance.now() - w1) / 1000);
+    rec('实测播放速度 ≈ 1×', x1 > 0.75 && x1 < 1.3, 'x=' + x1.toFixed(2));
+    QSC.player.unlock();
+
+    // ---------- 8. HUD 文案与估算 ----------
+    QSC.driver.progRate = 2;
+    QSC.hud.d.msg = '';
+    QSC.hud.d.msgHtml = '';
+    QSC.hud.tick({ pass: 1, speed: 2 }, 0, { duration: 1398, currentTime: 699, ended: false, paused: false });
+    rec('播放行带 2×', /2×/.test(QSC.hud.d.msg || ''), QSC.hud.d.msg);
+
+    const stHud = {
+      active: true, phase: 'study', nodes: cw.nodes, index: 3, round: 1, pass: 1, speed: 2, skips: 2,
+      seen: { 101: 1, 102: 0.97, 103: 1, 202: 1 },
+      studyScore: 3.6, studyFull: 35, watchMs: 0, thresholdMs: 900000, punches: 0, loginGap: 0,
+      videoSecSum: 1398 * 4, videoCount: 4,
+    };
+    const line = QSC.hud.statusLine(stHud);
+    rec('面板行带 2 倍速', /2 倍速/.test(line), line);
+    // 倍速只影响内容推进，不影响挣分：两轮的现实时间应当一样
+    const bare = { nodes: cw.nodes.map((x) => ({ id: x.id, sec: x.sec })) };
+    const stF0 = Object.assign({}, stHud, {
+      nodes: bare.nodes, index: 0, pass: 1, seen: {}, studyScore: 32, studyFull: 35, videoSecSum: 0, videoCount: 0,
+    });
+    const stSlow = Object.assign({}, stF0, { pass: 2 });
+    const eta1 = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stF0), stF0), stF0);
+    const eta2 = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stSlow), stSlow), stSlow);
+    rec('倍速不影响挣分速度：两轮估算基本一致',
+        eta1.total > 0 && Math.abs(eta1.total - eta2.total) < eta2.total * 0.05,
+        '2x=' + QSC.hud.fmtEta(eta1.total) + ' / 1x=' + QSC.hud.fmtEta(eta2.total));
+    rec('估算依据里标了倍速', /倍速/.test(eta1.basis.study || ''), eta1.basis.study);
+    // 估算跟着分数缺口走：缺口减半，时间大致减半（2 倍速下 1 分钟学习时长 = 0.5 分钟现实）
+    const stFull = Object.assign({}, stHud, {
+      nodes: bare.nodes, index: 0, pass: 1, seen: {}, studyScore: 20, studyFull: 35, videoSecSum: 13000, videoCount: 5,
+    });
+    const eta4 = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stFull), stFull), stFull);
+    const stHalf = Object.assign({}, stFull, { studyScore: 27.5 });
+    const etaHalf = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stHalf), stHalf), stHalf);
+    rec('分数缺口减半 → 估算大致减半',
+        etaHalf.total > 0 && Math.abs(etaHalf.total * 2 - eta4.total) < eta4.total * 0.1,
+        '半缺口=' + QSC.hud.fmtEta(etaHalf.total) + ' / 全缺口=' + QSC.hud.fmtEta(eta4.total));
+
+    // ---------- 8. v0.11：记账看护（学了半天没记录的那个 bug） ----------
+    const REC = QSC.record;
+    REC.install();
+    rec('记账旁观钩子装上', !!REC.log && REC._installed === true, JSON.stringify(REC.status()));
+    rec('一次都还没记账时 age=-1', REC.age() === -1, REC.age());
+    let poked = 0;
+    let pokedId = '';
+    const realBegin = window.uploadStudyRecordBegin;
+    window.uploadStudyRecordBegin = (id) => {
+      poked += 1;
+      pokedId = String(id);
+    };
+    const stR = { active: true, ids: { courseId: '2042', teachPlanId: '533', periodId: '26' } };
+    const g1 = REC.guard(stR, '104');
+    rec('从没记过账 → 立刻补一发', g1 && g1.via === 'uploadStudyRecordBegin' && poked === 1 && pokedId === '104',
+        JSON.stringify(g1) + ' id=' + pokedId);
+    rec('刚补完不重复补（25 秒内）', REC.guard(stR, '104') === null, String(REC.guard(stR, '104')));
+    REC.log.lastAt = Date.now() - 200000; // 假装断了 200 秒
+    REC._lastPokeAt = 0;
+    const g2 = REC.guard(stR, '104');
+    rec('超过 175 秒没记账 → 再补一发', g2 && poked === 2, JSON.stringify(g2));
+    REC._lastPokeAt = 0;
+    const g3 = REC.guard(stR, '104', '冻醒', true);
+    rec('冻醒时强制补（不看岁数）', g3 && g3.why === '冻醒' && poked === 3, JSON.stringify(g3));
+    // 冻结抢修每一拍都是 force=true，限速要是坏的就会变成每秒两次的请求洪水（真站上踩过）
+    const pokedNow = poked;
+    const gAgain = REC.guard(stR, '104', '冻醒', true);
+    rec('强制补也受限速（不会每拍都发）', gAgain === null && poked === pokedNow, 'poked=' + poked);
+    REC.log.lastAt = Date.now() - 5000; // 记账还新鲜
+    REC._lastPokeAt = 0;
+    rec('记账还新鲜就不动它', REC.guard(stR, '104') === null, 'pokes=' + poked);
+
+    // ---------- 9. v0.11：心跳断档 = 页面被冻醒 ----------
+    // 这一段会真的播完一小段视频，播完 ended 会自己 advance → 跳页；先把跳页按住
+    const staleLeave = D.leave;
+    D.leave = () => {};
+    const stF = {
+      active: true, phase: 'study', nodes: cw.nodes, index: 3, pass: 1, seen: {},
+      studyScore: 3.6, studyFull: 35, watchMs: 0, thresholdMs: 900000, punches: 0, loginGap: 0,
+    };
+    const realVideo = document.getElementById('v');
+    realVideo.src = await makeClip(2500);
+    D.live = stF;
+    D.runVideo(stF, realVideo); // 真的装一次心跳、上锁、起播
+    const beat = D._beatCb;
+    D.detachBeat(); // 摘掉真心跳，后面手动打拍，免得两路抢着改计时
+    rec('runVideo 装上了心跳', typeof beat === 'function' && D.vNodeId === '104', typeof beat + ' node=' + D.vNodeId);
+
+    // 手动打拍：先复位掉真实播放（ended 会自己跳页）留下的 side effect
+    const beatOnce = () => {
+      stF.active = true;
+      stF.index = 3;
+      D.vNodeId = '104';
+      D.leaving = false;
+      D.live = stF;
+      beat(Date.now());
+    };
+    D._beatAt = Date.now();
+    D.lastBeat = Date.now() - 200000;
+    REC.log.lastAt = Date.now() - 200000;
+    REC._lastPokeAt = 0;
+    const pokesBefore = REC.pokes;
+    const pokedBefore = poked;
+    beatOnce();
+    rec('断档 200 秒 → 立刻补记账', poked === pokedBefore + 1 && REC.pokes === pokesBefore + 1,
+        'poked=' + poked + ' (before ' + pokedBefore + ') pokes=' + REC.pokes + ' via=' + (REC.lastPoke ? REC.lastPoke.via : '-'));
+    rec('断档后 lastBeat 归位', D.lastBeat > Date.now() - 5000, 'ok');
+
+    // 停住不动的升级：45 秒没起来 → 走自救
+    let healed = null;
+    const realHeal = D.healPage;
+    const realPlay = QSC.player.play;
+    QSC.player.play = () => {}; // 别让「冻醒补播」把 paused 又推回 false，这一条要测的正是「一直起不来」
+    D.healPage = (st, id, why) => {
+      healed = { id: String(id), why };
+    };
+    QSC.player.LOCK.allow = true;
+    realVideo.pause();
+    QSC.player.LOCK.allow = false;
+    D.stuckSince = Date.now() - 46000;
+    D.progCt = realVideo.currentTime;
+    beatOnce();
+    rec('播放器停住 45 秒 → 升级成自救', healed && healed.why === '播放器一直没起来', JSON.stringify(healed));
+    D.healPage = realHeal;
+    QSC.player.play = realPlay;
+    QSC.player.unlock();
+
+    // 反向用例：真在走的时候，一拍都不能判成卡死（v0.11.2 就栽在这：progCt 永远 null → 每拍都算「没动」）
+    let healed2 = null;
+    D.healPage = (st, id, why) => {
+      healed2 = { id: String(id), why };
+    };
+    D.stuckSince = 0;
+    D.progCt = null;
+    try {
+      const pv = realVideo.play();
+      if (pv && typeof pv.catch === 'function') pv.catch(() => {});
+    } catch (e) {
+      /* 已结束的片子重启一下 */
+    }
+    await new Promise((r) => setTimeout(r, 700));
+    stF.active = true;
+    D.leaving = false;
+    D.lastBeat = Date.now();
+    D._beatAt = Date.now();
+    beat(Date.now());
+    const progAfterFirst = D.progCt;
+    await new Promise((r) => setTimeout(r, 700));
+    D.lastBeat = Date.now();
+    D._beatAt = Date.now();
+    beat(Date.now());
+    rec('在播且位置在走时不会误判卡死',
+        healed2 === null && D.stuckSince === 0 && progAfterFirst != null,
+        'stuckSince=' + D.stuckSince + ' progCt=' + D.progCt + ' 第一拍=' + progAfterFirst);
+    D.healPage = realHeal;
+    QSC.player.unlock();
+
+    // 自救两段式：第一次重载，第二次标记「打不开」并跳走
+    const realReload = D.reload;
+    const realLeave3 = D.leave;
+    let reloads = 0;
+    let jumped = null;
+    D.reload = () => {
+      reloads += 1;
+    };
+    D.leave = (u, note) => {
+      jumped = { u, note };
+    };
+    const stH = { active: true, phase: 'study', index: 3, nodes: cw.nodes.map((x) => ({ id: x.id })), seen: {}, watchMs: 0, thresholdMs: 900000, loginGap: 0 };
+    D.healPage(stH, '104', '进度不动了');
+    rec('第一次自救：记一次重载', stH.reloads && stH.reloads['104'] === 1, JSON.stringify(stH.reloads));
+    D.leaving = false;
+    D.healPage(stH, '104', '进度不动了');
+    rec('第二次自救：标记打不开 + 跳下一节', !!(stH.broken && stH.broken['104']) && !!jumped,
+        JSON.stringify(stH.broken) + ' → ' + (jumped ? jumped.note : '没跳'));
+    D.leave = realLeave3;
+    // 注：D.reload 故意不还原 —— 第一次自救那个 900ms 定时器还挂着，还原就会真的把测试页刷掉
+
+    // 打不开的节点不再被排进「下一个」
+    const stBr = { nodes: cw.nodes.map((x) => ({ id: x.id, prog: x.prog })), index: 0, pass: 1, seen: {}, broken: { 104: Date.now() } };
+    rec('打不开的节点被跳过', D.nextIndex(stBr, 3) === 4, 'idx=' + D.nextIndex(stBr, 3));
+
+    // HUD 上要能看见「记账」
+    REC.log.firstAt = Date.now() - 180000; // 假装平台上这条记录已经记了 3 分钟
+    REC.log.lastAt = Date.now() - 20000;
+    const stRec = {
+      active: true, phase: 'study', nodes: cw.nodes, index: 3, pass: 1, speed: 2,
+      studyScore: 3.6, studyFull: 35, watchMs: 0, thresholdMs: 900000, punches: 0, loginGap: 0, skips: 1,
+      broken: { 999: Date.now() },
+    };
+    const itemsRec = QSC.hud.items(stRec);
+    const subRec = QSC.hud.current(QSC.hud.phases(itemsRec, stRec), stRec, itemsRec).sub.split(String.fromCharCode(10)).join(' | ');
+    rec('面板副行显示记账与打不开', /记账/.test(subRec) && /打不开 1/.test(subRec), subRec);
+
+    // ---------- 10. v0.12：不让标签页睡着（Web Lock + Wake Lock） ----------
+    const AW = QSC.awake;
+    AW.start();
+    await new Promise((r) => setTimeout(r, 300));
+    let held = [];
+    try {
+      const q = await navigator.locks.query();
+      held = (q.held || []).map((l) => l.name);
+    } catch (e) {
+      held = ['query-error'];
+    }
+    rec('支持 Web Locks', AW.supported() === true, String(AW.supported()));
+    rec('持到了防睡锁', AW.locked === true && held.indexOf(AW.LOCK_NAME) >= 0, 'held=' + JSON.stringify(held));
+    rec('牌子能报「不睡」', AW.badge() === '不睡', AW.badge());
+    const stAwake = {
+      active: true, phase: 'study', nodes: cw.nodes, index: 3, pass: 1, speed: 2,
+      studyScore: 3.6, studyFull: 35, watchMs: 0, thresholdMs: 900000, punches: 0, loginGap: 0,
+    };
+    const itemsAwake = QSC.hud.items(stAwake);
+    const subAwake = QSC.hud.current(QSC.hud.phases(itemsAwake, stAwake), stAwake, itemsAwake).sub.split(String.fromCharCode(10)).join(' | ');
+    rec('面板副行出现「不睡」', /不睡/.test(subAwake), subAwake);
+    AW.stop();
+    await new Promise((r) => setTimeout(r, 300));
+    let heldAfter = [];
+    try {
+      const q2 = await navigator.locks.query();
+      heldAfter = (q2.held || []).map((l) => l.name);
+    } catch (e) {
+      heldAfter = ['query-error'];
+    }
+    rec('停止后把锁放掉', AW.locked === false && heldAfter.indexOf(AW.LOCK_NAME) < 0, 'held=' + JSON.stringify(heldAfter));
+    AW.start();
+
+    // ---------- 11. v0.11：放开音量（挡浏览器冻结标签页） ----------
+    const vAud = document.getElementById('v');
+    const clip = await makeClip(1200);
+    vAud.src = clip;
+    QSC.player.AUDIO.want = 0.08;
+    QSC.player.AUDIO.failed = 0;
+    QSC.player.AUDIO.on = false;
+    QSC.player.AUDIO.tried = 0;
+    QSC.player.AUDIO.lastAt = 0;
+    QSC.player.AUDIO._pending = false;
+    vAud.volume = 1;
+    vAud.muted = true;
+    try {
+      await vAud.play();
+    } catch (e) {
+      rec('起播失败', false, String(e));
+    }
+    QSC.player.audible(vAud);
+    await new Promise((r) => setTimeout(r, 700));
+    rec('音量按 0.08 设置下去了', Math.abs(vAud.volume - 0.08) < 0.01, 'vol=' + vAud.volume + ' muted=' + vAud.muted);
+    rec('放开音量没把播放搞停', !vAud.paused || vAud.ended, 'paused=' + vAud.paused + ' ended=' + vAud.ended);
+    rec('不会堆定时器（一次放开只试一次）', QSC.player.AUDIO.tried <= 3, JSON.stringify(QSC.player.stats()));
+    rec('结果二选一：有声 or 干净退回静音',
+        (!vAud.muted && QSC.player.AUDIO.on === true) || (vAud.muted && QSC.player.AUDIO.on === false),
+        'muted=' + vAud.muted + ' on=' + QSC.player.AUDIO.on + ' want=' + QSC.player.AUDIO.want);
+
+    // 平台把静音按回去（切清晰度、重播都会）→ 心跳必须立刻再放开
+    QSC.player.AUDIO.on = true;
+    QSC.player.AUDIO.want = 0.08;
+    vAud.muted = true;
+    QSC.player.LOCK.on = true;
+    QSC.player.LOCK.video = vAud;
+    QSC.player.onBeat();
+    rec('静音被按回去 → 心跳再放开', vAud.muted === false && Math.abs(vAud.volume - 0.08) < 0.01,
+        'muted=' + vAud.muted + ' vol=' + vAud.volume);
+    QSC.player.LOCK.on = false;
+
+    // 自动播放策略只认「用户激活」：脚本造不出来，只能等用户点一下 —— 点完要能放开
+    QSC.player.AUDIO._gesture = false;
+    QSC.player.AUDIO.want = 0.08;
+    try {
+      vAud.currentTime = 0; // ended 的片子在 audible() 里会直接跳过，先把它拉回可播状态
+      const pv2 = vAud.play();
+      if (pv2 && typeof pv2.catch === 'function') pv2.catch(() => {});
+    } catch (e) {
+      /* 忽略 */
+    }
+    QSC.player.waitGesture(vAud);
+    vAud.muted = true;
+    window.dispatchEvent(new PointerEvent('pointerdown'));
+    const immediate = vAud.muted;
+    await new Promise((r) => setTimeout(r, 120));
+    rec('用户手势后能放开音量', immediate === false && Math.abs(vAud.volume - 0.08) < 0.01,
+        'immediate=' + immediate + ' muted=' + vAud.muted + ' vol=' + vAud.volume + ' on=' + QSC.player.AUDIO.on + ' gesture=' + QSC.player.AUDIO._gesture);
+    try {
+      vAud.pause();
+      vAud.removeAttribute('src');
+    } catch (e) {
+      /* 忽略 */
+    }
+
+    // ---------- 12. v0.13：无视频章节不再参与循环（一晚上在两个文字章节之间来回跳的 bug） ----------
+    const C = QSC.courseware;
+    rec('plays：html 不可播', C.plays({ id: 'x', type: 'html' }) === false);
+    rec('plays：video 可播', C.plays({ id: 'x', type: 'video' }) === true);
+    rec('plays：类型未知当可播（进去实测）', C.plays({ id: 'x' }) === true);
+
+    // 病灶复刻：前两节是文字章节（课程简介 / 教学大纲），后面才是视频
+    const NV = [
+      { id: 'jbxx_1', name: '课程简介', type: 'html', prog: -1 },
+      { id: 'jbxx_2', name: '教学大纲', type: 'html', prog: -1 },
+      { id: 'v1', name: 'Lesson 1(1)', type: 'video', prog: -1 },
+      { id: 'v2', name: 'Lesson 1(2)', type: 'video', prog: -1 },
+    ];
+    const mkSt = (o) => Object.assign({
+      nodes: NV.map((x) => Object.assign({}, x)), index: 0, pass: 1, round: 1,
+      seen: {}, novid: {}, ids: { courseId: '3382' }, thresholdMs: 900000, watchMs: 0, loginGap: 0,
+    }, o || {});
+
+    const stN = mkSt({});
+    rec('开局不会挑文字章节（跳过 0、1 → 2）', D.nextIndex(stN, NV.length - 1) === 2, 'idx=' + D.nextIndex(stN, NV.length - 1));
+    rec('站在文字章节上也不会挑另一个文字章节', D.nextIndex(stN) === 2, 'idx=' + D.nextIndex(stN));
+
+    const stDone = mkSt({ index: 2, seen: { v1: 1, v2: 1 } });
+    rec('可播的都看完 → -1（该换轮，不再打转）', D.nextIndex(stDone) === -1, D.nextIndex(stDone));
+
+    let left2 = null;
+    D.leave = (url, note) => { left2 = { url, note }; };
+    const stSwap = mkSt({ index: 2, seen: { v1: 1, v2: 1 } });
+    D.advance(stSwap);
+    rec('换轮从第一个可播节点起（v1，不是简介）', stSwap.pass === 2 && stSwap.index === 2,
+        'pass=' + stSwap.pass + ' index=' + stSwap.index);
+    rec('换轮跳的地址就是 v1', !!left2 && /nodeId=v1/.test(left2.url), left2 && left2.url.split('?')[1]);
+
+    const stP2 = mkSt({ index: 3, pass: 2, round: 2, seen: { v1: 1, v2: 1 } });
+    rec('复看轮也跳过文字章节（v2 → v1）', D.nextIndex(stP2) === 2, 'idx=' + D.nextIndex(stP2));
+
+    // 标记：静态一次判死；运行时给两次机会
+    const stM = mkSt({});
+    const bad1 = D.markNoVideo(stM, stM.nodes[0], 'type');
+    rec('静态 type=html → 一次就判死', bad1 === true && stM.novid.jbxx_1.bad === 1, JSON.stringify(stM.novid.jbxx_1));
+    const rt1 = D.markNoVideo(stM, stM.nodes[2], 'runtime');
+    const rt2 = D.markNoVideo(stM, stM.nodes[2], 'runtime');
+    rec('运行时第一次不算数（可能是网络抖动）', rt1 === false && rt2 === true, 'rt1=' + rt1 + ' rt2=' + rt2);
+    rec('标记后 isDead 生效', D.isDead(stM, stM.nodes[1]) && D.isDead(stM, stM.nodes[2]),
+        'novid=' + Object.keys(stM.novid).join(','));
+    rec('aliveIndexes 只剩没标记的', JSON.stringify(D.aliveIndexes(stM)) === '[3]', JSON.stringify(D.aliveIndexes(stM)));
+
+    // 整门课都是文字章节：必须判定「没有可播的」并停手，不能开轮次乱撞
+    let failMsg = '';
+    const realFail = D.fail;
+    D.fail = (s, why) => { failMsg = why || ''; s.active = false; return s; };
+    const stEmpty = mkSt({ nodes: NV.slice(0, 2).map((x) => Object.assign({}, x)) });
+    left2 = null;
+    D.advance(stEmpty);
+    rec('全是文字章节 → 判定没有可播视频并停手', /没有可播的视频/.test(failMsg) && !left2,
+        'fail=' + failMsg + ' leave=' + (left2 && left2.url));
+    D.fail = realFail;
+
+    // 轮次只在下标往回走时才 +1（以前是「等于 0 就 +1」，0 号位是文字章节，一夜刷到 148 轮）
+    const stNoV = mkSt({ index: 3, seen: { v1: 1, v2: 0.2 } });
+    left2 = null;
+    D.advance(stNoV);
+    rec('绕回第一个可播节点时轮次 +1', stNoV.index === 2 && stNoV.round === 2, 'index=' + stNoV.index + ' round=' + stNoV.round);
+    const stNoV2 = mkSt({ index: 0, round: 5, seen: { v1: 0.2, v2: 1 } });
+    left2 = null;
+    D.advance(stNoV2);
+    rec('从文字章节往后走不涨轮次', stNoV2.index === 2 && stNoV2.round === 5, 'index=' + stNoV2.index + ' round=' + stNoV2.round);
+
+    // 老状态迁移：被文字章节刷上去的轮次收回第 1 轮
+    const mig = QSC.store.migrate({ v: 4, pass: 1, round: 148, seen: {} });
+    rec('迁移：148 轮收回第 1 轮', mig.v === 5 && mig.round === 1 && !!mig.novid, 'v=' + mig.v + ' round=' + mig.round);
+    const mig2 = QSC.store.migrate({ v: 4, pass: 2, round: 2, seen: {} });
+    rec('迁移：复看轮的轮次不动', mig2.round === 2 && mig2.v === 5, 'round=' + mig2.round);
+
+    // 时间写法：一律「x 小时 y 分钟」，不再把分钟藏起来
+    rec('时间写法 3 小时 42 分钟', QSC.hud.fmtEta(3 * 3600 + 42 * 60) === '3 小时 42 分钟', QSC.hud.fmtEta(3 * 3600 + 42 * 60));
+    rec('时间写法 42 分钟', QSC.hud.fmtEta(42 * 60) === '42 分钟', QSC.hud.fmtEta(42 * 60));
+    rec('时间写法整点不报分钟', QSC.hud.fmtEta(3 * 3600) === '3 小时', QSC.hud.fmtEta(3 * 3600));
+    rec('时间写法 20 秒 → 不到 1 分钟', QSC.hud.fmtEta(20) === '不到 1 分钟', QSC.hud.fmtEta(20));
+
+    // 估算：文字章节不算量；剩余按「逐节实测时长」和「分数缺口」取大者
+    // 估算：按平台写在成绩页上的规则折算（课件学习 1 分钟 0.1 分）
+    const stEta = mkSt({
+      index: 2, seen: { v1: 0.94, v2: 1 }, studyScore: 20, studyFull: 35, phase: 'study',
+      ebook: { score: 25, full: 25, gap: 0 }, quiz: { score: 25, full: 25, gap: 0, total: 1, done: 1 },
+    });
+    const etE = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stEta), stEta), stEta);
+    rec('估算按平台规则折算：15 分 ≈ 150 分钟学习时长',
+        Math.abs(etE.parts.study - 150 * 60) < 150 * 60 * 0.25,
+        'study=' + etE.parts.study + 's · ' + etE.basis.study);
+    rec('估算依据写明还差多少分 / 多少分钟学习时长',
+        /还差 .*分/.test(etE.basis.study || '') && /分钟学习时长/.test(etE.basis.study || ''), etE.basis.study);
+
+    const stEta2 = mkSt({
+      index: 2, seen: { v1: 1, v2: 1 }, studyScore: 20, studyFull: 35, phase: 'study',
+      ebook: { score: 25, full: 25, gap: 0 }, quiz: { score: 25, full: 25, gap: 0, total: 1, done: 1 },
+    });
+    const et2 = QSC.hud.etaSec(QSC.hud.phases(QSC.hud.items(stEta2), stEta2), stEta2);
+    rec('可播的都看完 → 时间不变，只是全落在复看轮',
+        et2.parts.study > 0 && Math.abs(et2.parts.study - etE.parts.study) < etE.parts.study * 0.1,
+        'study=' + et2.parts.study + 's vs ' + etE.parts.study + 's · ' + et2.basis.study);
+
+    try {
+      QSC.store.clear();
+    } catch (e) {
+      /* 忽略 */
+    }
+
+    // ---------- 13. v0.13.1：课件满分后立刻换段（不再把这一节白白播完） ----------
+    let left3 = null;
+    let finWhy = null;
+    let enterEb = null;
+    let enterQz = null;
+    const realFinish2 = D.finish;
+    const realEnterEbook = D.enterEbook;
+    const realEnterQuiz = D.enterQuiz;
+    D.leave = (url, note) => { left3 = { url, note }; };
+    D.finish = (s, why) => { finWhy = why; s.active = false; return s; };
+    D.enterEbook = (s, note) => { enterEb = note; s.phase = 'ebook'; };
+    D.enterQuiz = (s, kind, note) => { enterQz = note; s.phase = 'quiz'; return s; };
+
+    const stG = mkSt({ index: 2, studyScore: 35, studyFull: 35, phase: 'study', seen: { v1: 1 } });
+    const mFull = { score: 35, full: 35, gap: 0, trackable: true };
+    const eGap = { score: 0, full: 25, gap: 25, trackable: true };
+    const qGap = { score: 0, full: 25, gap: 25, trackable: true };
+    D.goAfterStudy(stG, mFull, eGap, qGap);
+    rec('课件满分 → 立刻转网络资料（不等这一节播完）', stG.phase === 'ebook' && !!enterEb,
+        'phase=' + stG.phase + ' note=' + enterEb);
+    rec('立刻换段时把离开标记打上（不再继续播）', D.leaving === true, 'leaving=' + D.leaving);
+
+    D.leaving = false;
+    enterEb = null;
+    const stG2 = mkSt({ index: 2, studyScore: 35, studyFull: 35, phase: 'study' });
+    D.goAfterStudy(stG2, mFull, { score: 25, full: 25, gap: 0, trackable: true }, qGap);
+    rec('资料已满 → 直接转课程作业', stG2.phase === 'quiz' && !!enterQz, 'phase=' + stG2.phase + ' note=' + enterQz);
+
+    D.leaving = false;
+    finWhy = null;
+    const stG3 = mkSt({ index: 2, studyScore: 35, studyFull: 35, phase: 'study' });
+    D.goAfterStudy(stG3, mFull, { score: 25, full: 25, gap: 0, trackable: true }, { score: 25, full: 25, gap: 0, trackable: true });
+    rec('三项都满 → 收工，不再换段', /已满分/.test(finWhy || ''), 'finish=' + finWhy);
+
+    D.leaving = false;
+    D.finish = realFinish2;
+    D.enterEbook = realEnterEbook;
+    D.enterQuiz = realEnterQuiz;
+
+    // ---------- 14. v0.13.2：资料阶段「跑超」判据不能用会缩小的剩余段数 ----------
+    rec('还剩 1 分时不会被判「跑超」（6 段 / 预计 7 段）', D.ebookOverrun({ segs: 6, need: 1, needTotal: 7 }) === false,
+        'overrun=' + D.ebookOverrun({ segs: 6, need: 1, needTotal: 7 }));
+    rec('真跑超（11 段 / 预计 7 段）才停', D.ebookOverrun({ segs: 11, need: 1, needTotal: 7 }) === true,
+        'overrun=' + D.ebookOverrun({ segs: 11, need: 1, needTotal: 7 }));
+    rec('旧判据（拿剩余段数当分母）在同样数据下会误判', ((6 > 1 + 3) === true) && D.ebookOverrun({ segs: 6, needTotal: 7 }) === false,
+        'old=6>1+3 new=false');
+    rec('预算里含已跑段（续跑不会一进来就判死）', Math.max(2, 6 + 1) === 7, 'needTotal=' + Math.max(2, 6 + 1));
+
+    // ---------- 15. v0.13.3：打卡要走「课程学习」tab（tabType=home），成绩 tab 一分不给 ----------
+    const pst = mkSt({ index: 2 });
+    pst.ids = { courseId: '3338', teachplanCourseId: '15510', teachPlanId: '533', periodId: '26', classId: '' };
+    const sUrl = D.studyUrl(pst), pUrl = D.punchUrl(pst);
+    rec('打卡页落在 tabType=home', /[?&]tabType=home$/.test(pUrl), pUrl.slice(-30));
+    rec('成绩页仍用 tabType=score（读分走它）', /[?&]tabType=score$/.test(sUrl), sUrl.slice(-30));
+    rec('两页除 tabType 之外完全一致', pUrl.replace('tabType=home', 'tabType=score') === sUrl, 'replace-equal');
+    rec('打卡页带齐 courseId / teachPlanId / periodId',
+        /[?&]courseId=3338(&|$)/.test(pUrl) && /[?&]teachPlanId=533(&|$)/.test(pUrl) && /[?&]periodId=26(&|$)/.test(pUrl),
+        pUrl.slice(pUrl.indexOf('CourseStudy')));
+    rec('打卡页不会退化成成绩 tab', !/tabType=score/.test(pUrl), pUrl.slice(-30));
+
+    // ---------- 16. v0.13.4：收工后要把面板/牌子上的分数刷成真实成绩 ----------
+    const stFin = mkSt({ index: 2, studyScore: 35, studyFull: 35, phase: 'study' });
+    stFin.ids = { courseId: '3338', teachplanCourseId: '15510', teachPlanId: '533', periodId: '26', classId: '' };
+    const realLoad = QSC.score.load;
+    let loadN = 0;
+    QSC.score.load = async () => {
+      loadN++;
+      return { ok: true, total: 40, usual: 100, sumItems: 100, items: [
+        { name: '登录得分', score: 15, full: 15 }, { name: '课件学习', score: 35, full: 35 },
+        { name: '网络资料学习', score: 25, full: 25 }, { name: '课程作业', score: 25, full: 25 }] };
+    };
+    const before = QSC.driver.score;
+    QSC.driver.finish(stFin, '全部满分 · 测试');
+    const waited = await (async () => { for (let i = 0; i < 30 && !loadN; i++) await new Promise((r) => setTimeout(r, 10)); return loadN; })();
+    QSC.score.load = realLoad;
+    rec('收工后会再读一次分（面板不停在半路）', waited >= 1, 'load=' + loadN);
+    rec('收工后 driver.score 换成真实成绩', !!(QSC.driver.score && QSC.driver.score.ok && QSC.driver.score.usual === 100),
+        'usual=' + (QSC.driver.score && QSC.driver.score.usual));
+    rec('收工后状态仍是 done / 未激活（刷新分数不会把任务又点着）', stFin.phase === 'done' && stFin.active === false,
+        'phase=' + stFin.phase + ' active=' + stFin.active);
+    QSC.driver.score = before;
+
+
+
+    // ---------- 17. v0.15.0：成绩总览 · 只看平时分 ----------
+    const L = QSC.list;
+    const LX = [{"courseId":3463,"courseName":"马克思主义基本原理(专升本)","teachingPlanCourseId":14676,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":3,"usualScore":"100","finalScore":"98","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"99分","withoutUsualScore":false},{"courseId":3376,"courseName":"形势与政策1(专升本)","teachingPlanCourseId":14675,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":0.3,"usualScore":"100","finalScore":"88","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"93分","withoutUsualScore":false},{"courseId":3344,"courseName":"二外(日语)(专升本)","teachingPlanCourseId":14674,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":5,"usualScore":"100","finalScore":"96","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"98分","withoutUsualScore":false},{"courseId":3384,"courseName":"心理健康教育(专升本)","teachingPlanCourseId":14673,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":2,"usualScore":"100","finalScore":"100","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"100分","withoutUsualScore":false},{"courseId":1618,"courseName":"教育学(专升本)","teachingPlanCourseId":14672,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":3,"usualScore":"100","finalScore":"98","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"99分","withoutUsualScore":false},{"courseId":3339,"courseName":"中学英语课程标准与教材分析(专升本)","teachingPlanCourseId":14671,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":6,"usualScore":"100","finalScore":"85","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"91分","withoutUsualScore":false},{"courseId":3350,"courseName":"入学教育(专升本)","teachingPlanCourseId":14670,"teachPlanId":533,"periodId":23,"term":1,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":0.5,"usualScore":"0","finalScore":"82","otherScore":"0","usualScoreWeight":0,"finalScoreWeight":100,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"82分","withoutUsualScore":true},{"courseId":3330,"courseName":"中国近现代史纲要(专升本)","teachingPlanCourseId":15522,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":3,"usualScore":"100","finalScore":"92","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"95分","withoutUsualScore":false},{"courseId":3378,"courseName":"形势与政策2(专升本)","teachingPlanCourseId":15521,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":0.3,"usualScore":"100","finalScore":"67","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"80分","withoutUsualScore":false},{"courseId":3439,"courseName":"第二语言习得(专升本)","teachingPlanCourseId":15520,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":5,"usualScore":"100","finalScore":"94","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"96分","withoutUsualScore":false},{"courseId":3308,"courseName":"英语文学导论(专升本)","teachingPlanCourseId":15519,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":5,"usualScore":"100","finalScore":"81","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"89分","withoutUsualScore":false},{"courseId":2186,"courseName":"现代教育技术(专升本)","teachingPlanCourseId":15518,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":5,"usualScore":"100","finalScore":"84","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"90分","withoutUsualScore":false},{"courseId":3590,"courseName":"社会主义发展史(专升本)","teachingPlanCourseId":14977,"teachPlanId":533,"periodId":24,"term":2,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":2,"usualScore":"100","finalScore":"86","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"92分","withoutUsualScore":false},{"courseId":3343,"courseName":"习近平新时代中国特色社会主义思想概论(专升本)","teachingPlanCourseId":15517,"teachPlanId":533,"periodId":25,"term":3,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":3,"usualScore":"100","finalScore":"91","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"95分","withoutUsualScore":false},{"courseId":3380,"courseName":"形势与政策3(专升本)","teachingPlanCourseId":15516,"teachPlanId":533,"periodId":25,"term":3,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":0.3,"usualScore":"100","finalScore":"85","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"91分","withoutUsualScore":false},{"courseId":3310,"courseName":"英语课程与教学论(专升本)","teachingPlanCourseId":15515,"teachPlanId":533,"periodId":25,"term":3,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":6,"usualScore":"100","finalScore":"92","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"95分","withoutUsualScore":false},{"courseId":3458,"courseName":"语言学导论(专升本)","teachingPlanCourseId":15514,"teachPlanId":533,"periodId":25,"term":3,"learnStatus":1,"learnStatusName":"已通过","isCurrent":false,"isRetake":false,"courseClassCredit":5,"usualScore":"100","finalScore":"88.5","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":null,"archivedFinalScore":"93分","withoutUsualScore":false},{"courseId":3382,"courseName":"形势与政策4(专升本)","teachingPlanCourseId":15513,"teachPlanId":533,"periodId":26,"term":4,"learnStatus":2,"learnStatusName":"在修","isCurrent":true,"isRetake":false,"courseClassCredit":0.3,"usualScore":"100","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"40分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":2042,"courseName":"教育心理学(专升本)","teachingPlanCourseId":15512,"teachPlanId":533,"periodId":26,"term":4,"learnStatus":2,"learnStatusName":"在修","isCurrent":true,"isRetake":false,"courseClassCredit":3,"usualScore":"100","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"40分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3466,"courseName":"高级英语(专升本)","teachingPlanCourseId":15511,"teachPlanId":533,"periodId":26,"term":4,"learnStatus":2,"learnStatusName":"在修","isCurrent":true,"isRetake":false,"courseClassCredit":6,"usualScore":"100","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"40分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3338,"courseName":"中学英语教学设计(专升本)","teachingPlanCourseId":15510,"teachPlanId":533,"periodId":26,"term":4,"learnStatus":2,"learnStatusName":"在修","isCurrent":true,"isRetake":false,"courseClassCredit":6,"usualScore":"100","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"40分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3673,"courseName":"英语学习心理与策略(专升本)","teachingPlanCourseId":15529,"teachPlanId":533,"periodId":26,"term":4,"learnStatus":2,"learnStatusName":"在修","isCurrent":true,"isRetake":false,"courseClassCredit":4,"usualScore":"100","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"40分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3627,"courseName":"形势与政策5(专升本)","teachingPlanCourseId":15528,"teachPlanId":533,"periodId":27,"term":5,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":0.4,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3450,"courseName":"英语测试与评价(专升本)","teachingPlanCourseId":15527,"teachPlanId":533,"periodId":27,"term":5,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":6,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3451,"courseName":"英语语音(专升本)","teachingPlanCourseId":15526,"teachPlanId":533,"periodId":27,"term":5,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":2,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3628,"courseName":"形势与政策6(专升本)","teachingPlanCourseId":15525,"teachPlanId":533,"periodId":28,"term":6,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":0.4,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":40,"finalScoreWeight":60,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":false},{"courseId":3325,"courseName":"专业实习(专升本)","teachingPlanCourseId":15524,"teachPlanId":533,"periodId":28,"term":6,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":10,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":0,"finalScoreWeight":100,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":true},{"courseId":2804,"courseName":"毕业论文（设计）(专升本)","teachingPlanCourseId":15523,"teachPlanId":533,"periodId":28,"term":6,"learnStatus":0,"learnStatusName":"未修","isCurrent":false,"isRetake":false,"courseClassCredit":10,"usualScore":"0","finalScore":"0","otherScore":"0","usualScoreWeight":0,"finalScoreWeight":100,"otherScoreWeight":0,"realTimeFinalScore":"0分","archivedFinalScore":null,"withoutUsualScore":true}];
+
+    const barEl = document.createElement('div');
+    barEl.className = 'current-semester-bar';
+    barEl.textContent = '当前学期：2026年第2学期\u2003开始时间：2026-06-01\u2003结束时间：2027-01-31';
+    document.body.appendChild(barEl);
+    const bar = L.readTermBar();
+    rec('学期锚点从列表页那条「当前学期…」读出来', bar && bar.name === '2026年第2学期' && bar.year === 2026 && bar.seq === 2,
+        JSON.stringify(bar));
+    rec('学期锚点存到本地（课程页没有这条也能标学期）', !!localStorage.getItem(L.BAR_KEY), localStorage.getItem(L.BAR_KEY));
+    rec('没有那条时退回「第N学期」', L.termLabel(4, {}) === '第4学期', L.termLabel(4, {}));
+    rec('termLabel: 4 → 2026年第2学期', L.termLabel(4, { bar, currentTerm: 4 }) === '2026年第2学期');
+    rec('termLabel: 3 → 2026年第1学期', L.termLabel(3, { bar, currentTerm: 4 }) === '2026年第1学期');
+    rec('termLabel: 1 → 2025年第1学期', L.termLabel(1, { bar, currentTerm: 4 }) === '2025年第1学期');
+    rec('termLabel: 6 → 2027年第2学期', L.termLabel(6, { bar, currentTerm: 4 }) === '2027年第2学期');
+    rec('num: 40分 → 40', L.num('40分') === 40);
+
+    const byName = (n) => LX.find((c) => c.courseName.indexOf(n) === 0);
+    const nCur = L.norm(byName('形势与政策4'));
+    const nPass = L.norm(byName('马克思主义'));
+    const nTodo = L.norm(byName('英语语音'));
+    const nNoU = L.norm(byName('入学教育'));
+    rec('平时分原样读出来：在修 100 / 已通过 100 / 未修 0',
+        nCur.usual === 100 && nPass.usual === 100 && nTodo.usual === 0, [nCur.usual, nPass.usual, nTodo.usual].join('/'));
+    rec('在修：平时已满 → 可补 0', nCur.recoverable === 0, nCur.recoverable);
+    rec('未修：不计可补（还没开课）', nTodo.recoverable === 0 && nTodo.status === '未修', nTodo.recoverable);
+    rec('平时权重 0 的实践课：可补 0 且标成不设平时分', nNoU.noUsual === true && nNoU.recoverable === 0);
+
+    const built = L.build(LX, { bar });
+    rec('28 门全读进来', built.rows.length === 28, built.rows.length);
+    rec('按学期倒序分 6 组（第6 → 第1）', built.groups.length === 6 && built.groups[0].term === 6 && built.groups[5].term === 1,
+        built.groups.map((g) => g.term).join(','));
+    rec('当前学期 = isCurrent 那一组（5 门）', built.currentTerm === 4 && !!built.current && built.current.count === 5,
+        built.currentTerm + '/' + (built.current && built.current.count));
+    rec('统计：平时满分 21 · 未满 0 · 未开课 6 · 不设平时分 3',
+        built.summary.usualFull === 21 && built.summary.underfull === 0 && built.summary.pending === 6 && built.summary.noUsual === 3,
+        JSON.stringify(built.summary));
+    rec('平时均分 100（只看有平时分的课）', built.summary.avg === 100, built.summary.avg);
+    rec('顺位候选 = 4 门未开课（实习/论文不设平时分，不算）',
+        built.candidates.length === 4 && built.candidates.every((r) => r.status === '未修'),
+        built.candidates.map((r) => r.name.slice(0, 6)).join(','));
+    rec('顺位按学期由新到旧', built.candidates[0].term === 6, built.candidates.map((r) => r.term).join(','));
+    rec('平时已满的课不进顺位', !built.candidates.some((r) => r.usual >= 100));
+    rec('空数据不炸', (() => { const e = L.build([], {}); return e.rows.length === 0 && e.current === null && e.candidates.length === 0; })());
+
+    // 请求预算：10 分钟 5 次
+    localStorage.removeItem(L.BUDGET_KEY);
+    rec('空账本有 5 次预算', L.budgetLeft() === 5, L.budgetLeft());
+    for (let i = 0; i < 5; i++) L.spend();
+    rec('用满 5 次后预算为 0', L.budgetLeft() === 0, L.budgetLeft());
+    rec('预算用完 spend 直接拒绝', L.spend() === false);
+    const old = Date.now() - 11 * 60 * 1000;
+    localStorage.setItem(L.BUDGET_KEY, JSON.stringify([old, old, old, old, old]));
+    rec('超过 10 分钟的老账不算数', L.budgetLeft() === 5, L.budgetLeft());
+    localStorage.removeItem(L.BUDGET_KEY);
+
+    // 预算用完时连课程列表都不抓
+    const realFetch = window.fetch;
+    let fetched = 0;
+    window.fetch = function () { fetched++; return Promise.reject(new Error('不该发请求')); };
+    localStorage.setItem(L.BUDGET_KEY, JSON.stringify([Date.now(), Date.now(), Date.now(), Date.now(), Date.now()]));
+    const over = await L.load({}, true);
+    window.fetch = realFetch;
+    localStorage.removeItem(L.BUDGET_KEY);
+    rec('预算用完时直接拒绝，不发请求', over.ok === false && over.reason === 'budget' && fetched === 0,
+        over.reason + '/fetch=' + fetched);
+
+    // 明细缓存
+    localStorage.removeItem(L.ITEMS_KEY);
+    const fake = { courseId: '3673' };
+    rec('没缓存时 itemsOf 返回 null', L.itemsOf(fake) === null);
+    L.saveItems(fake, [{ name: '课件学习', score: 35, full: 35 }, { name: '网络资料学习', score: 25, full: 25 }]);
+    rec('存过明细能读回来', (L.itemsOf(fake) || []).length === 2, JSON.stringify(L.itemsOf(fake)));
+    rec('没有 teachplanCourseId 就不发请求', (await L.detail({ courseId: '1', tpc: null })).reason === 'no-tpc');
+
+    // ---------- 18. v0.14.1：账号被平台静默时看得到，别再白发请求 ----------
+    rec('静默时间解析：59 分 08 秒 → 3548 秒', QSC.env.frozenLeft('静默时间：59 分 08 秒') === 3548,
+        QSC.env.frozenLeft('静默时间：59 分 08 秒'));
+    rec('静默时间解析：1 时 02 分 03 秒 → 3723 秒', QSC.env.frozenLeft('静默时间：1 时 02 分 03 秒') === 3723);
+    rec('页面没有那句时返回 null', QSC.env.frozenLeft('系统检测到您的账号存在风险异常') === null);
+    rec('风控页能认出来', !QSC.env.isFrozenPage(), 'fixture 不是风控页');
+
+    const mounted = QSC.panel.mountNotice('账号被平台静默中', ['还需 59 分钟才能进入学习界面', '静默期间记不上学习时长']);
+    const frozenEl = document.getElementById('csc-chalk-frozen');
+    const frozenTxt = frozenEl ? frozenEl.shadowRoot.querySelector('.notice').innerText || '' : '';
+    rec('静默提示卡能画出来', mounted === true && /账号被平台静默中/.test(frozenTxt) && /59 分钟/.test(frozenTxt), frozenTxt.replace(/\n/g, ' | '));
+    rec('重复挂载不会叠两张', QSC.panel.mountNotice('又一张', []) === false);
+
+
+    // ---------- 19. v0.15.0：平时分 / 分段条 / 收起当前学期 / 开始学习 ----------
+    QSC.panel.mount();
+    const P = QSC.panel;
+    P.ov.data = built;
+    P.ov.curCollapsed = false;
+    P.renderOverview();
+    const srOv = document.getElementById('csc-chalk-panel').shadowRoot;
+    const boardOv = srOv.querySelector('.board');
+    const txtOv = boardOv.innerText || '';
+    rec('总览标题还在', /成绩总览/.test(txtOv) && txtOv.indexOf('未满分') >= 0);
+    const firstTotal = boardOv.querySelector('.crs .crs-total');
+    rec('大数字是平时分 100（不是总分 40）', !!firstTotal && firstTotal.textContent.trim() === '100',
+        firstTotal && firstTotal.textContent.trim());
+    const seg = boardOv.querySelector('.crs .seg');
+    rec('进度条按计分项分成 4 段', !!seg && seg.children.length === 4, seg && seg.children.length);
+    rec('满分的课四段全绿', !!seg && Array.prototype.every.call(seg.children, (c) => c.getAttribute('data-st') === 'full'));
+    rec('分段宽度按满分占比 15/35/25/25',
+        !!seg && Array.prototype.map.call(seg.children, (c) => c.style.flexGrow).join(',') === '15,35,25,25',
+        seg && Array.prototype.map.call(seg.children, (c) => c.style.flexGrow).join(','));
+    const goBtns = boardOv.querySelectorAll('.crs .go');
+    rec('每门课都有「开始学习」按钮', goBtns.length === boardOv.querySelectorAll('.crs').length && goBtns.length > 0, goBtns.length);
+    rec('按钮带齐 courseId / teachPlanId / periodId',
+        goBtns.length > 0 && /data-cid="\d+"/.test(goBtns[0].outerHTML) && /data-tpid="533"/.test(goBtns[0].outerHTML),
+        goBtns.length ? goBtns[0].outerHTML.replace(/\s+/g, ' ').slice(0, 130) : '');
+
+    rec('在修的课：点了会顺带自动开始', goBtns.length > 0 && goBtns[0].getAttribute('data-auto') === '1',
+        goBtns.length ? goBtns[0].getAttribute('data-auto') : '');
+    const candBtn = boardOv.querySelectorAll('section.ov-sec')[1].querySelector('.crs .go');
+    rec('未开课的课：只跳过去，不自动开始', !!candBtn && candBtn.getAttribute('data-auto') === '0',
+        candBtn ? candBtn.getAttribute('data-auto') : 'no-button');
+
+    const secs = () => srOv.querySelector('.board').querySelectorAll('section.ov-sec');
+    const rowsBefore = srOv.querySelector('.board').querySelectorAll('.crs').length;
+    const candBefore = secs()[1].querySelectorAll('.crs').length;
+    const toggle = srOv.querySelector('.board').querySelector('[data-act="cur"]');
+    rec('当前学期标题是按钮', !!toggle);
+    if (toggle) toggle.click();
+    const rowsAfter = srOv.querySelector('.board').querySelectorAll('.crs').length;
+    const candAfter = secs()[1].querySelectorAll('.crs').length;
+    rec('点标题能收起当前学期（5 行收起来）', secs()[0].querySelectorAll('.crs').length === 0, rowsBefore + ' → ' + rowsAfter);
+    rec('收起后未满分 3 条 → 4 条（今天只有 4 门候选）', candBefore === 3 && candAfter === 4 && rowsAfter === 4,
+        candBefore + ' → ' + candAfter);
+    srOv.querySelector('.board').querySelector('[data-act="cur"]').click();
+    rec('再点一次展开回来', srOv.querySelector('.board').querySelectorAll('.crs').length === rowsBefore);
+
+    // 目录：开始学习的目标地址与自动开始标记
+    const url = QSC.app.courseUrl({ courseId: '3627', teachPlanId: '533', periodId: '27' });
+    rec('courseUrl 指向 CourseStudy 且带齐参数',
+        /\/Student\/Course\/CourseStudy\?/.test(url) && /courseId=3627/.test(url) && /teachPlanId=533/.test(url) &&
+        /periodId=27/.test(url) && /tabType=home/.test(url), url.slice(url.indexOf('CourseStudy')));
+    QSC.app.setAutostart('3627');
+    rec('标记对得上课程才点火', QSC.app.takeAutostart('3627') === true);
+    QSC.app.setAutostart('3627');
+    rec('别的课程不点火', QSC.app.takeAutostart('9999') === false);
+    rec('取过一次就没了（不会重复点火）', QSC.app.takeAutostart('3627') === false);
+    localStorage.setItem(QSC.app.AUTOSTART_KEY, JSON.stringify({ courseId: '3627', at: Date.now() - 200000 }));
+    rec('超过 3 分钟的标记不点火', QSC.app.takeAutostart('3627') === false);
+
+    // 课程页默认显示本课
+    QSC.panel.render(
+        { info: { name: '测试课程', status: '在修' }, idList: [], ids: { courseId: '3627' }, tabs: [], weights: {}, rules: [] },
+        { ok: true, total: 40, usual: 100, final: null, items: [], groups: [] },
+        null
+    );
+    rec('课程页渲染后默认是本课视图（不是总览）', QSC.panel.view === 'course', QSC.panel.view);
+
+    D.leave = realLeave;
+    window.__T = R;
+    const ok = R.filter((r) => r.pass).length;
+    document.getElementById('out').innerHTML =
+      R.map((r) => '<span class="' + (r.pass ? 'ok' : 'bad') + '">' + (r.pass ? '✓' : '✗') + ' ' +
+        r.name + (r.detail ? '  [' + r.detail + ']' : '') + '</span>').join('\n') +
+      '\n\n' + ok + '/' + R.length + ' 通过';
+    return { ok, total: R.length, items: R };
+  };
+})();
+</script>
+</body>
+</html>
