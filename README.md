@@ -17,11 +17,12 @@
 
 - [1. 项目说明](#1-项目说明)
 - [2. 推荐浏览器：ego lite](#2-推荐浏览器ego-lite)
-- [3. 功能一览（截图）](#3-功能一览截图)
-- [4. 使用教程](#4-使用教程)
-- [5. 目录结构](#5-目录结构)
-- [6. 免责声明](#6-免责声明)
-- [7. 许可](#7-许可)
+- [3. 依赖插件：脚本猫（用户脚本管理器）](#3-依赖插件脚本猫用户脚本管理器)
+- [4. 功能一览（截图）](#4-功能一览截图)
+- [5. 使用教程](#5-使用教程)
+- [6. 目录结构](#6-目录结构)
+- [7. 免责声明](#7-免责声明)
+- [8. 许可](#8-许可)
 
 ---
 
@@ -62,9 +63,49 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 
 ---
 
-## 3. 功能一览（截图）
+## 3. 依赖插件：脚本猫（用户脚本管理器）
 
-### 3.1 课程列表页 · 成绩总览
+本脚本是**用户脚本（userscript）**，本身不是浏览器扩展，**必须装一个脚本管理器才能运行**。
+本项目推荐并实测使用的是 **脚本猫（ScriptCat）**——它兼容 Tampermonkey 脚本，
+作者自己就是在脚本猫上安装、调试和更新这个脚本的。
+
+> ⚠️ 只装浏览器不装管理器是跑不起来的：把 `dist/qingshu-chalk.user.js` 直接拖进浏览器，
+> 浏览器只会把它当普通文本/JS 文件打开或下载，不会执行。
+
+### 3.1 官方入口
+
+| 入口 | 链接 |
+| --- | --- |
+| 官网 / 脚本站 | <https://scriptcat.org/> |
+| 官方文档 | <https://docs.scriptcat.org/> |
+| 官方安装教程 | <https://docs.scriptcat.org/docs/use/use/> |
+| 开源仓库（GitHub） | <https://github.com/scriptscat/scriptcat> |
+| 手动安装包（GitHub Release） | <https://github.com/scriptscat/scriptcat/releases> |
+
+### 3.2 各浏览器安装链接
+
+| 浏览器 | 正式版 | Beta 版 |
+| --- | --- | --- |
+| Chrome / Chromium 内核（**含 ego lite**） | [Chrome 应用商店](https://chrome.google.com/webstore/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf) | [Chrome Beta](https://chromewebstore.google.com/detail/%E8%84%9A%E6%9C%AC%E7%8C%AB-beta/jaehimmlecjmebpekkipmpmbpfhdacom) |
+| Microsoft Edge | [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/scriptcat/liilgpjgabokdklappibcjfablkpcekh) | [Edge Beta](https://microsoftedge.microsoft.com/addons/detail/scriptcat-beta/nimmbghgpcjmeniofmpdfkofcedcjpfi) |
+| Firefox | [Firefox 附加组件（MV2）](https://addons.mozilla.org/zh-CN/firefox/addon/scriptcat/) | [Firefox Beta（MV3）](https://addons.mozilla.org/zh-CN/firefox/addon/scriptcat-pre/) |
+
+- **ego lite 是 Chromium 内核**，点「Chrome 应用商店」那一列的链接装就行。
+- 其他 Chromium 系浏览器（Brave / Vivaldi / Opera 等）同样用 Chrome 商店那条。
+- 商店进不去时，改用最后一行的 GitHub Release 手动加载：解压 zip → 打开扩展管理页 →
+  开「开发者模式」→「加载已解压的扩展程序」。手动安装**不会自动更新**。
+
+### 3.3 装好之后做什么
+
+1. 点工具栏的脚本猫图标，进入管理面板（或「获取脚本」页）。
+2. 按 [5.2 装本脚本](#52-装本脚本) 把本项目装上。
+3. 首次运行时会弹一次权限确认页，确认即可——本脚本 `@grant none`，不申请任何 `GM_*` 权限。
+
+---
+
+## 4. 功能一览（截图）
+
+### 4.1 课程列表页 · 成绩总览
 
 一个按钮读完**当前教学计划下所有学期、所有课程**的平时分，按学期分开，没拿满的排前面。
 
@@ -78,7 +119,7 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 
 <img src="assets/screenshots/03-list-overview-collapsed.png" width="330" alt="当前学期收起">
 
-### 3.2 课程详情页 · 面板
+### 4.2 课程详情页 · 面板
 
 课程信息、全部业务 ID、成绩构成、执行计划都在一块板子上；板子可展开 / 收起 / 关闭，状态会被记住。
 
@@ -86,7 +127,7 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 | --- | --- |
 | <img src="assets/screenshots/04-course-panel.png" width="330" alt="课程页面板"> | <img src="assets/screenshots/05-course-panel-collapsed.png" width="120" alt="收起态"> |
 
-### 3.3 播放页 · 左下角状态牌
+### 4.3 播放页 · 左下角状态牌
 
 执行器在跑的时候，左下角有个小牌子：三段课程表、当前动作、还要多久、得分进度、跨页通知。
 
@@ -106,7 +147,7 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 
 <img src="assets/screenshots/12-hud-folded.png" width="300" alt="折叠态">
 
-### 3.4 被平台静默时
+### 4.4 被平台静默时
 
 请求太密会被平台丢进「风险异常」静默页，期间学习页打不开、时长也记不上。
 脚本认得这个页面，会直接给出倒计时，并且**静默期间一个请求都不发**：
@@ -115,17 +156,17 @@ ego lite 是 Citro Labs 做的 Chromium 浏览器，人和 AI Agent 可以并行
 
 ---
 
-## 4. 使用教程
+## 5. 使用教程
 
-### 4.1 装浏览器和脚本管理器
+### 5.1 装浏览器和脚本管理器
 
 1. 下载 [ego lite](https://lite.ego.app)（或任意 Chromium 浏览器 / Firefox）。
-2. 在浏览器里装一个用户脚本管理器，任选其一：
-   - [ScriptCat（脚本猫）](https://scriptcat.org/) —— 作者自己在用
+2. 在浏览器里装一个用户脚本管理器。**推荐脚本猫（ScriptCat）**，各浏览器的安装链接见
+   [第 3 节](#3-依赖插件脚本猫用户脚本管理器)。其他管理器也能跑：
    - [Tampermonkey](https://www.tampermonkey.net/)
-   - Violentmonkey
+   - [Violentmonkey](https://violentmonkey.github.io/)
 
-### 4.2 装本脚本
+### 5.2 装本脚本
 
 两种方式，选一种：
 
@@ -143,14 +184,14 @@ https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk
 
 > 只装 `dist/` 里这一个文件就够了。`src/` 是源码，装进去跑不起来。
 
-### 4.3 第一次跑：读成绩总览
+### 5.3 第一次跑：读成绩总览
 
 1. 在 ego lite 里登录青书学堂，进到**课程列表页**（`CourseList`）。
 2. 右下角会出现一个面板，写着「还没读取」，点 **「抓取全部课程成绩」**。
 3. 等几秒，面板变成成绩总览：当前学期置顶，每门课一条分段进度条。
 4. 想收起来看，点「当前学期 · 2025 春夏学期」那行标题，收起后未满分顺位会多列 3 门。
 
-### 4.4 开始学习一门课
+### 5.4 开始学习一门课
 
 1. 在总览里找到想学的那门课，点它右边的 **「开始学习」**。
 2. 浏览器跳到这门课的课程页（`CourseStudy`），面板自动展开，显示总分 / 平时 / 期末、业务 ID、成绩构成、执行计划。
@@ -159,7 +200,7 @@ https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk
    - **网络资料**：按段推进到目标时长，中途切标签页也不丢记账
    - **课程作业**：读取答案、逐题作答、按节奏交卷
 
-### 4.5 看状态牌
+### 5.5 看状态牌
 
 执行器跑起来后，去播放页看左下角：
 
@@ -170,7 +211,7 @@ https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk
 
 想收起来点标题右边的 `–`；想彻底停掉点 **「停止自动学习」**。
 
-### 4.6 三条硬规则（别踩）
+### 5.6 三条硬规则（别踩）
 
 1. **10 分钟内别反复刷新列表页 / 课程页超过 5 次。** 超过这个密度，平台会把账号判断成风险异常，
    丢进静默页：第一次 15 分钟、第二次 60 分钟，期间学习时长一条都记不上。
@@ -178,7 +219,7 @@ https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk
 2. **别同时开两个标签页跑同一门课。** 两份执行器会互相抢播放器。
 3. **写作业的交卷动作走的是平台自己的表单**，脚本不伪造请求；但交卷本身是不可撤销的，想清楚再让它跑。
 
-### 4.7 出问题怎么办
+### 5.7 出问题怎么办
 
 | 现象 | 处理 |
 | --- | --- |
@@ -189,7 +230,7 @@ https://raw.githubusercontent.com/semsdawn/qs_auto_study/main/dist/qingshu-chalk
 
 ---
 
-## 5. 目录结构
+## 6. 目录结构
 
 ```
 src/                     脚本源码（18 个模块：core 逻辑 / ui 面板 / main 装配）
@@ -204,7 +245,7 @@ assets/screenshots/      本文用到的截图
 
 ---
 
-## 6. 免责声明
+## 7. 免责声明
 
 请在使用前完整阅读本节。**一旦下载、安装或使用本项目，即视为你已阅读并同意以下全部内容。**
 
@@ -241,9 +282,9 @@ assets/screenshots/      本文用到的截图
 
 ---
 
-## 7. 许可
+## 8. 许可
 
-代码以 [MIT](./LICENSE) 许可发布；**MIT 许可不改变上面第 6 节「禁止商业使用」与第 5 节「24 小时内删除」的约定**——
+代码以 [MIT](./LICENSE) 许可发布；**MIT 许可不改变上面第 7 节「禁止商业使用」与第 6 节「24 小时内删除」的约定**——
 那两条是本项目的使用条件，与代码许可并行。
 
 文档与截图同样仅限个人学习使用。
